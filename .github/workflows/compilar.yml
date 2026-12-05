@@ -1,15 +1,23 @@
-name: Compilar (conferência)
+name: Compilar
 
-# Só confere se o código compila. A chave descartável daqui NÃO serve para
-# atualizar a TV: as versões publicadas saem de scripts/publicar.sh, com a
-# chave keystore/controle-tv.keystore.
+# Compila com a chave do Controle TV (segredo CONTROLE_TV_KEYSTORE) e guarda os
+# APKs como artefato. Com "publicar", cria o release que a TV e o celular baixam
+# sozinhos (o mesmo que scripts/publicar.sh fazia no Mac).
 on:
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar como nova versão (a TV atualiza sozinha)"
+        type: boolean
+        default: false
+      notas:
+        description: "Notas da versão"
+        default: "Nova versão"
   push:
     branches-ignore: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -22,12 +30,40 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Chave descartável
+      # Toda versão tem de sair com a mesma chave, senão a TV recusa a atualização
+      - name: Chave
+        env:
+          KEYSTORE: ${{ secrets.CONTROLE_TV_KEYSTORE }}
         run: |
+          test -n "$KEYSTORE" || { echo "Falta o segredo CONTROLE_TV_KEYSTORE"; exit 1; }
           mkdir -p keystore
-          keytool -genkeypair -keystore keystore/controle-tv.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -validity 1 -dname "CN=Android Debug,O=Android,C=US"
+          echo "$KEYSTORE" | base64 -d > keystore/controle-tv.keystore
       - name: Bibliotecas
         run: ./scripts/baixar-libs.sh
       - name: Compilar
         run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+      - name: Arquivos da versão
+        run: |
+          APK=$(grep '^apkVersion=' versao.properties | cut -d= -f2)
+          WEB=$(grep '^webVersion=' versao.properties | cut -d= -f2)
+          PHONE=$(grep '^phoneVersion=' versao.properties | cut -d= -f2)
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/controle-tv.apk
+          cp phone/build/outputs/apk/debug/phone-debug.apk out/controle-tv-celular.apk
+          (cd app/src/main/assets/web && zip -qr "$GITHUB_WORKSPACE/out/web.zip" . -x ".DS_Store")
+          printf '{\n  "apkVersion": %s,\n  "webVersion": %s,\n  "phoneVersion": %s,\n  "phone": "%s/controle-tv-celular.apk",\n  "apk": "%s/controle-tv.apk",\n  "web": "%s/web.zip"\n}\n' \
+            "$APK" "$WEB" "$PHONE" "$BASE" "$BASE" "$BASE" > out/update.json
+          echo "TAG=v$APK.$WEB.$PHONE" >> "$GITHUB_ENV"
+          cat out/update.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: controle-tv
+          path: out/
+      - name: Publicar
+        if: ${{ inputs.publicar }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" out/controle-tv.apk out/controle-tv-celular.apk out/web.zip out/update.json \
+            --target "$GITHUB_SHA" --title "Controle TV $TAG" --notes "${{ inputs.notas }}"
