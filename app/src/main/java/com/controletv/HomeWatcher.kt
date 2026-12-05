@@ -9,7 +9,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * Accessibility service with two jobs:
+ * Accessibility service with three jobs (the third: the remote's spare buttons, see [RemoteKeys]):
  *  - Home screen (optional, [redirectHome]): Fire OS doesn't let other apps replace its
  *    launcher, so when the Home button brings up the original home we open ours right away.
  *    Only the Home button counts: the Amazon app also hosts the store and search, and those
@@ -34,6 +34,7 @@ class HomeWatcher : AccessibilityService() {
     // so the Amazon home never flashes; holding it opens the original home (a way out).
     override fun onKeyEvent(event: KeyEvent): Boolean {
         ScreenSaver.touch()
+        if (RemoteKeys.handle(this, event)) return true
         if (event.keyCode != KeyEvent.KEYCODE_HOME) return false
         if (!redirectHome(this)) {
             if (event.action == KeyEvent.ACTION_UP) homePressedAt = System.currentTimeMillis()
@@ -62,7 +63,7 @@ class HomeWatcher : AccessibilityService() {
         when {
             pkg == packageName -> return
             isOriginalHome(this, pkg) -> {
-                if (amazonAllowed || !redirectHome(this)) return
+                if (amazonAllowed || System.currentTimeMillis() < amazonAllowedUntil || !redirectHome(this)) return
                 // The Amazon app is also the store and the search: take over right after Home, and
                 // whenever its home screen itself comes up (back out of an app, after booting…)
                 val afterHome = System.currentTimeMillis() - homePressedAt < 2_500
@@ -115,6 +116,10 @@ class HomeWatcher : AccessibilityService() {
 
         /** True after the user chose to open the original home from our screen. */
         @Volatile private var amazonAllowed = false
+
+        /** A settings shortcut is opening (Fire OS's settings home is part of the Amazon launcher). */
+        @Volatile private var amazonAllowedUntil = 0L
+        fun allowOriginalHome() { amazonAllowedUntil = System.currentTimeMillis() + 4_000 }
 
         /** Opens the device's own home screen (Amazon's, or the maker's launcher). */
         fun openOriginalHome(context: Context) {

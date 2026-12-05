@@ -35,12 +35,18 @@ object SystemShortcuts {
     fun settingsPackage(context: Context): String? =
         context.packageManager.resolveActivity(Intent(Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName
 
-    /** Fire OS's own pages (newer Fire OS guards some of them; then the next way in is tried). */
+    /**
+     * Fire OS's own pages, by the actions its settings app (com.amazon.tv.settings.v2) answers.
+     * Aimed at that app: "open settings" resolves to the Amazon launcher, whose settings row is
+     * part of its home screen. Tela e som is guarded by Amazon (signature permission): that one
+     * falls back to the settings home.
+     */
+    private const val FIRE_SETTINGS = "com.amazon.tv.settings.v2"
     private val FIRE_OS = mapOf(
-        "set:net" to "com.amazon.tv.settings.v2/.tv.network.NetworkActivity",
-        "set:display" to "com.amazon.tv.settings.v2/.tv.display_sounds.DisplayAndSoundsActivity",
-        "set:bt" to "com.amazon.tv.settings.v2/.tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity",
-        "set:apps" to "com.amazon.tv.settings/.tv.AllApplicationsSettingsActivity",
+        "set:net" to Settings.ACTION_WIFI_SETTINGS,
+        "set:bt" to "com.amazon.device.settings.action.CONTROLLERS",
+        "set:apps" to "com.amazon.device.settings.action.MANAGE_APPLICATIONS",
+        "set:about" to "com.amazon.device.settings.action.DEVICE",
     )
 
     /** Fire OS keeps its own settings pages in the launcher's settings app too. */
@@ -64,8 +70,8 @@ object SystemShortcuts {
         val pm = context.packageManager
         val settingsPkg = settingsPackage(context)
         val out = mutableListOf<Intent>()
+        FIRE_OS[shortcut.key]?.let { out += Intent(it).setPackage(FIRE_SETTINGS) }
         remembered(context, shortcut)?.let { out += it }
-        FIRE_OS[shortcut.key]?.let { ComponentName.unflattenFromString(it) }?.let { out += Intent().setComponent(it) }
         for (action in shortcut.actions) {
             settingsPkg?.let { out += Intent(action).setPackage(it) }
             out += Intent(action)
@@ -74,7 +80,8 @@ object SystemShortcuts {
             .sortedBy { it.className.length }
             .forEach { out += Intent().setComponent(it) }
         out += Intent(Settings.ACTION_SETTINGS)
-        return out.filter { it.resolveActivity(pm) != null }.distinctBy { it.toUri(0) }
+        // Not the "open with" chooser (an action two apps answer): it isn't a page
+        return out.filter { it.resolveActivity(pm)?.let { c -> c.packageName != "android" } == true }.distinctBy { it.toUri(0) }
     }
 
     /**
@@ -92,6 +99,8 @@ object SystemShortcuts {
             val before = HomeWatcher.lastWindowAt
             // After a wrong page, its task is cleared so Back doesn't land on it
             val flags = Intent.FLAG_ACTIVITY_NEW_TASK or (if (i > 0) Intent.FLAG_ACTIVITY_CLEAR_TASK else 0)
+            // The settings home lives in the Amazon launcher: the home redirect must let it through
+            HomeWatcher.allowOriginalHome()
             val started = runCatching { context.startActivity(Intent(intent).addFlags(flags)) }.isSuccess
             if (!started) continue
             // The settings home as the last resort isn't remembered: next time the page is tried again
