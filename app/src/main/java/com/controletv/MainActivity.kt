@@ -364,8 +364,10 @@ class MainActivity : Activity() {
         }
         // The weather card (taller, with the next days) sets the row's height; the other matches it
         // (The projector's card sizes itself: the weather may not be there to set the height)
-        widgets.addView(if (isProjector) buildProjectorWidget() else buildMusicWidget(), LinearLayout.LayoutParams(u(42f), if (isProjector) WRAP_CONTENT else MATCH_PARENT))
+        widgets.addView(if (isProjector) buildProjectorWidget() else buildMusicWidget(), LinearLayout.LayoutParams(u(if (isProjector) 42f else 34f), if (isProjector) WRAP_CONTENT else MATCH_PARENT))
         widgets.addView(buildWeatherWidget(), LinearLayout.LayoutParams(u(26f), WRAP_CONTENT).apply { leftMargin = u(1.4f) })
+        // Controles: só aparece com a central do Wii Remote ligada nesta TV
+        widgets.addView(buildPadsWidget(), LinearLayout.LayoutParams(u(20f), MATCH_PARENT).apply { leftMargin = u(1.4f) })
         welcome.addView(widgets, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = u(2.4f) })
         if (!isProjector) welcome.addView(buildPlaylists(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = u(2f) })
         welcome.addView(text(1.2f, TEXT).apply {
@@ -673,7 +675,7 @@ class MainActivity : Activity() {
         if (albumShown == art.generationId) return
         albumShown = art.generationId
         albumFrame.setImageBitmap(art)
-        albumFrame.animate().alpha(1f).setDuration(500).start()
+        if (!padsShown) albumFrame.animate().alpha(1f).setDuration(500).start()
         val blur = runCatching { android.graphics.Bitmap.createScaledBitmap(art, 12, 12, true) }.getOrNull()
         if (blur != null) {
             welcomeBack.setImageBitmap(blur)
@@ -1924,6 +1926,122 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- Controles (central do app Wii Remote nesta TV) ----------
+
+    private lateinit var padsBox: LinearLayout
+    private lateinit var padsCount: TextView
+    private lateinit var padsRows: List<TextView>
+    private lateinit var padsLinks: TextView
+    private var padsShown = false
+    @Volatile private var padsBusy = false
+    private var padsAt = 0L
+
+    /** Quem está jogando (os 4 jogadores) e o que está ligado (Dolphin, emuladores). OK abre a central. */
+    private fun buildPadsWidget(): View {
+        padsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(u(1.4f), u(1.1f), u(1.4f), u(1.1f))
+            isFocusable = true
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), rounded(0x33FFFFFF, u(1.2f).toFloat(), 0x99FFFFFF.toInt()))
+                addState(intArrayOf(), rounded(0x1CFFFFFF, u(1.2f).toFloat(), 0x14FFFFFF))
+            }
+            visibility = View.GONE
+            setOnClickListener { openCentral() }
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(ImageView(this).apply { setImageResource(R.drawable.ic_t_gamepad) }, LinearLayout.LayoutParams(u(2.2f), u(2.2f)))
+        head.addView(text(1.35f, TEXT, bold = true).apply { text = "Controles" },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = u(0.8f) })
+        padsCount = text(1.05f, MUTED)
+        head.addView(padsCount)
+        padsBox.addView(head)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        padsRows = PAD_COLORS.map { color ->
+            text(1.1f, TEXT).apply {
+                typeface = interMedium
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                compoundDrawablePadding = u(0.7f)
+                setCompoundDrawables(GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                    setBounds(0, 0, u(0.8f), u(0.8f))
+                }, null, null, null)
+            }.also { rows.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = u(0.55f) }) }
+        }
+        padsBox.addView(rows, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = u(0.3f) })
+        padsLinks = text(0.95f, MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        padsBox.addView(padsLinks, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = u(0.6f) })
+        return padsBox
+    }
+
+    /** A cada 2 s pergunta à central (http://127.0.0.1:8080/status.json); sem resposta, o cartão some. */
+    private fun updatePads() {
+        if (!::padsBox.isInitialized || padsBusy || System.currentTimeMillis() - padsAt < 2_000) return
+        padsBusy = true
+        padsAt = System.currentTimeMillis()
+        loader.execute {
+            val status = runCatching {
+                val c = java.net.URL("http://127.0.0.1:8080/status.json").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 400
+                c.readTimeout = 800
+                try { org.json.JSONObject(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
+            }.getOrNull()
+            runOnUiThread {
+                padsBusy = false
+                showPads(status)
+            }
+        }
+    }
+
+    private fun showPads(status: org.json.JSONObject?) {
+        val visible = status != null
+        if (visible != padsShown) {
+            padsShown = visible
+            padsBox.visibility = if (visible) View.VISIBLE else View.GONE
+            // o cartão ocupa o lugar da capa do disco (que também aparece no cartão da música)
+            if (::albumFrame.isInitialized) albumFrame.animate().alpha(if (!visible && albumShown != null) 1f else 0f).setDuration(400).start()
+        }
+        if (status == null) return
+        val players = status.optJSONArray("players")
+        var playing = 0
+        padsRows.forEachIndexed { i, row ->
+            val p = players?.optJSONObject(i)
+            if (p == null) {
+                row.text = "${i + 1}  livre"
+                row.setTextColor(0x66F2F2F7)
+            } else {
+                playing++
+                val kind = when (p.optString("kind")) {
+                    "wii" -> "Wii"
+                    "bluetooth" -> "Bluetooth"
+                    "controle" -> "celular"
+                    "central" -> "central"
+                    else -> "celular"
+                }
+                row.text = SpannableString("${i + 1}  ${p.optString("name")}  $kind").apply {
+                    setSpan(ForegroundColorSpan(MUTED), length - kind.length, length, 0)
+                }
+                row.setTextColor(TEXT)
+            }
+        }
+        padsCount.text = if (playing == 0) "ninguém" else "$playing jogando"
+        val dolphin = (status.optJSONArray("dsu")?.let { a -> (0 until a.length()).any { (a.optJSONObject(it)?.optJSONArray("clients")?.length() ?: 0) > 0 } }) == true
+        val oberon = status.optInt("oberonCount") > 0
+        padsLinks.text = SpannableString("● Dolphin   ● Emuladores").apply {
+            setSpan(ForegroundColorSpan(if (dolphin) 0xFF34D399.toInt() else 0xFF5A5A70.toInt()), 0, 1, 0)
+            val at = indexOf("● Emul")
+            setSpan(ForegroundColorSpan(if (oberon) 0xFF34D399.toInt() else 0xFF5A5A70.toInt()), at, at + 1, 0)
+        }
+    }
+
+    private fun openCentral() {
+        val pm = packageManager
+        val launch = pm.getLeanbackLaunchIntentForPackage(WIIMOTE) ?: pm.getLaunchIntentForPackage(WIIMOTE)
+        if (launch == null) toast("Instale o app Wii Remote na TV") else startActivity(launch)
+    }
+
     // ---------- Weather and playlists (welcome screen) ----------
 
     private lateinit var weatherIcon: ImageView
@@ -2278,6 +2396,7 @@ class MainActivity : Activity() {
         updateWifi()
         updateMusic()
         updateWeather()
+        updatePads()
         if (MusicPlaylists.version != shownPlaylists && playlistRow != null) fillPlaylists()
         // Rereads every 5 minutes anyway: no need to queue it every second
         if (Adb.state == Adb.State.OK && statusTicks++ % 30 == 0) loader.execute { WatchNext.refresh() }
@@ -2357,6 +2476,8 @@ class MainActivity : Activity() {
         private val TEXT = Color.parseColor("#F2F2F7")
         private val MUTED = Color.parseColor("#8A8AA3")
         private val CYAN = Color.parseColor("#22D3EE")
+        private const val WIIMOTE = "com.vecciani.wiimote"
+        private val PAD_COLORS = listOf(0xFF3B82F6.toInt(), 0xFFEF4444.toInt(), 0xFF22C55E.toInt(), 0xFFEAB308.toInt())
         private val CYAN_DIM = Color.parseColor("#5922D3EE")
         private val VIOLET_DIM = Color.parseColor("#66A855F7")
         private val OK = Color.parseColor("#34D399")
