@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boas-vindas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+  /* Tela da TV: tudo em vw para caber em qualquer resolução */
+  html, body { height: 100%; overflow: hidden; }
+  body { font-size: 1.5vw; }
+  .screen { height: 100%; display: grid; grid-template-columns: 1.35fr 1fr; gap: 3vw; padding: 4vw 4.5vw; }
+  h1 { font-size: 4.4vw; line-height: 1.05; margin: 0 0 1vw; letter-spacing: -.12vw; font-weight: 800; }
+  .lead { color: var(--text-2); font-size: 1.7vw; margin: 0 0 3vw; }
+  .qrs { display: flex; gap: 2.4vw; }
+  .qr {
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 1.8vw; padding: 1.6vw;
+    box-shadow: var(--shadow); width: 19vw; text-align: center;
+  }
+  .qr img { width: 100%; aspect-ratio: 1; border-radius: 1vw; background: #fff; display: block; }
+  .qr .step { display: inline-block; font-weight: 800; color: #07070C; background: var(--neon); border-radius: 999px; padding: .2vw .9vw; margin: 1.2vw 0 .5vw; font-size: 1.2vw; }
+  .qr strong { display: block; font-size: 1.6vw; }
+  .qr small { display: block; color: var(--muted); font-size: 1.15vw; margin-top: .3vw; word-break: break-all; }
+  .side { display: flex; flex-direction: column; gap: 1.6vw; min-height: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 1.8vw; padding: 1.8vw; box-shadow: var(--shadow); }
+  .eyebrow { font-size: 1vw; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .now { display: flex; gap: 1.4vw; align-items: center; margin-top: 1vw; }
+  .now img { width: 7vw; height: 7vw; border-radius: 1vw; object-fit: cover; background: var(--surface-2); }
+  .now strong { font-size: 1.8vw; display: block; }
+  .now span { color: var(--cyan); font-size: 1.3vw; }
+  .q { display: grid; gap: .8vw; margin-top: 1vw; }
+  .q div { display: flex; gap: 1vw; align-items: center; }
+  .q b { width: 2vw; color: var(--muted); }
+  .q img { width: 3.6vw; height: 3.6vw; border-radius: .6vw; object-fit: cover; }
+  .q .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .q .s { color: var(--muted); font-size: 1.1vw; }
+  .empty { color: var(--muted); margin-top: 1vw; }
+  .games { display: flex; gap: 1.2vw; align-items: center; }
+  .games .ico { font-size: 3vw; }
+  .hint { color: var(--muted); font-size: 1.1vw; margin-top: auto; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div>
+    <h1>Bem-vindo(a) à<br><span class="neon-text" id="home">nossa casa</span> 👋</h1>
+    <p class="lead">Aponte a câmera do celular para os códigos.</p>
+    <div class="qrs">
+      <div class="qr" id="wifi-qr" hidden>
+        <img id="wifi-img" alt="">
+        <span class="step">1</span>
+        <strong>Entre no Wi-Fi</strong>
+        <small id="wifi-name"></small>
+      </div>
+      <div class="qr">
+        <img id="page-img" alt="">
+        <span class="step" id="page-step">2</span>
+        <strong>Peça músicas e jogue</strong>
+        <small id="page-url"></small>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card" id="now-card" hidden>
+      <span class="eyebrow">Tocando agora</span>
+      <div class="now"><img id="now-img" alt=""><div><strong id="now-title"></strong><span id="now-who"></span></div></div>
+    </div>
+    <div class="card">
+      <span class="eyebrow">Próximos pedidos</span>
+      <div class="q" id="queue"></div>
+    </div>
+    <div class="card games" id="games" hidden>
+      <span class="ico">🎮</span>
+      <div><strong>Controle no celular</strong><br><span style="color:var(--muted)">Na página, toque em "Jogar no Xbox"</span></div>
+    </div>
+    <p class="hint">Voltar fecha esta tela.</p>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const key = new URLSearchParams(location.search).get('key') || '';
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+$('page-img').src = '/api/guest/qr?what=page&t=' + Date.now();
+
+async function load() {
+  try {
+    const info = await (await fetch('/api/guest/info')).json();
+    if (info.home) $('home').textContent = info.home;
+    const hasWifi = !!info.wifiName;
+    $('wifi-qr').hidden = !hasWifi;
+    $('page-step').textContent = hasWifi ? '2' : '1';
+    if (hasWifi && !$('wifi-img').src) $('wifi-img').src = '/api/guest/qr?what=wifi&token=' + encodeURIComponent(key);
+    $('wifi-name').textContent = info.wifiName || '';
+    $('page-url').textContent = (info.page || '').replace(/^https?:\/\//, '');
+    $('games').hidden = !info.wii;
+    const now = info.now;
+    $('now-card').hidden = !now;
+    if (now) {
+      $('now-img').src = now.thumb || 'icon.svg';
+      $('now-title').textContent = now.title;
+      $('now-who').textContent = 'Pedido de ' + now.who;
+    }
+    const q = (info.queue || []).slice(0, 5);
+    $('queue').innerHTML = q.length ? q.map((x, i) =>
+      '<div><b>' + (i + 1) + '</b><img src="' + esc(x.thumb || 'icon.svg') + '" alt=""><div style="min-width:0"><div class="t">' + esc(x.title) + '</div><div class="s">' + esc(x.who) + '</div></div></div>'
+    ).join('') : '<div class="empty">Ainda sem pedidos. Seja o primeiro!</div>';
+  } catch (_) {}
+}
+load();
+setInterval(load, 3000);
+</script>
+</body>
+</html>

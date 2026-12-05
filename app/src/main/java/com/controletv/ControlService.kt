@@ -41,7 +41,18 @@ class ControlService : Service() {
         Thread { Adb.init(this) }.start()
         Updater.startPeriodicChecks(this)
         startScreensaverTimer()
+        startGuestQueue()
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
+    }
+
+    /** The visitors' song requests: each second, whether the current one ended and the next can start. */
+    private fun startGuestQueue() {
+        Thread {
+            while (true) {
+                Thread.sleep(1_000)
+                runCatching { Guests.tick(this) }
+            }
+        }.apply { isDaemon = true; name = "guests" }.start()
     }
 
     /** Checks every 10 s whether the TV has been idle long enough for the screensaver. */

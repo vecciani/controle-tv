@@ -70,6 +70,13 @@
             android:launchMode="singleTask"
             android:noHistory="true" />
 
+        <!-- Boas-vindas para as visitas: QR codes do Wi-Fi e da página de pedidos -->
+        <activity
+            android:name=".WelcomeActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
         <activity
             android:name=".PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"

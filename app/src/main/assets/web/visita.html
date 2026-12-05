@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07070C">
+<title>Bem-vindo!</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+  body { min-height: 100vh; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: calc(22px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom)); }
+  .hello { margin: 8px 0 22px; }
+  .hello .wave { font-size: 38px; }
+  .hello h1 { font-size: 30px; line-height: 1.15; margin: 6px 0 6px; letter-spacing: -.5px; font-weight: 800; }
+  .hello p { margin: 0; color: var(--muted); }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l);
+    box-shadow: var(--shadow); padding: 16px; margin-bottom: 16px;
+  }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  input[type=text], input[type=search] {
+    width: 100%; font: inherit; font-size: 17px; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--line-strong); border-radius: var(--r-m); padding: 14px 16px; outline: none;
+  }
+  input:focus { border-color: var(--cyan); box-shadow: var(--glow-cyan); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font-weight: 700; border-radius: var(--r-m); padding: 14px 18px; background: var(--neon); color: #07070C;
+  }
+  .btn.ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--line-strong); }
+  .btn.small { padding: 9px 14px; font-size: 14px; border-radius: 999px; }
+  .btn:disabled { opacity: .5; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+
+  #name-step .btn { width: 100%; margin-top: 12px; }
+
+  .now { display: flex; gap: 14px; align-items: center; }
+  .now img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--surface-2); }
+  .now strong { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now span { color: var(--text-2); font-size: 14px; }
+
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); padding: 5px; border-radius: 999px; margin-bottom: 12px; }
+  .tabs button { padding: 10px; border-radius: 999px; font-weight: 700; color: var(--text-2); }
+  .tabs button.on { background: var(--surface-3); color: var(--text); box-shadow: var(--glow-violet); }
+  form.search { display: flex; gap: 8px; }
+  form.search .btn { flex-shrink: 0; }
+
+  .list { display: grid; gap: 4px; margin-top: 12px; }
+  .item { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: var(--r-m); }
+  .item:nth-child(odd) { background: rgba(255,255,255,.02); }
+  .item img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: var(--surface-2); flex-shrink: 0; }
+  .item.clip img { width: 80px; height: 45px; }
+  .item .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .s { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .n { width: 22px; text-align: center; color: var(--muted); font-weight: 700; flex-shrink: 0; }
+  .item.mine .s { color: var(--cyan); }
+  .empty { color: var(--muted); font-size: 15px; padding: 10px 4px 2px; }
+
+  .play { display: flex; gap: 14px; align-items: center; text-decoration: none; color: inherit; }
+  .play .ico { font-size: 34px; }
+  .play strong { font-size: 18px; display: block; }
+  .play small { color: var(--muted); }
+  .tip { font-size: 13px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--surface-3); border: 1px solid var(--line-strong); padding: 12px 18px; border-radius: 14px;
+    max-width: 90vw; text-align: center; box-shadow: var(--shadow); opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+  .spin { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: s 0.8s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hello">
+    <div class="wave">👋</div>
+    <h1>Bem-vindo(a) à <span class="neon-text" id="home">nossa casa</span></h1>
+    <p id="hello-sub">Fique à vontade. Daqui você escolhe o que toca na TV.</p>
+  </div>
+
+  <!-- primeiro acesso: o nome aparece na TV junto com o pedido -->
+  <section class="card" id="name-step" hidden>
+    <span class="eyebrow">Como você se chama?</span>
+    <form id="name-form" style="margin-top:10px">
+      <input type="text" id="name" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="Seu nome">
+      <button class="btn" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <div id="main" hidden>
+    <section class="card" id="now-card" hidden>
+      <span class="eyebrow">Tocando agora</span>
+      <div class="now" style="margin-top:10px">
+        <img id="now-img" alt="">
+        <div class="grow">
+          <strong id="now-title"></strong>
+          <span id="now-who"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <span class="eyebrow">Pedir na TV</span>
+      <div class="tabs" style="margin-top:10px">
+        <button id="tab-musica" class="on">🎵 Música</button>
+        <button id="tab-clipe">🎬 Clipe</button>
+      </div>
+      <form class="search" id="search-form">
+        <input type="search" id="q" enterkeyhint="search" placeholder="Música ou artista">
+        <button class="btn" type="submit" aria-label="Buscar">Buscar</button>
+      </form>
+      <div class="list" id="results"></div>
+    </section>
+
+    <section class="card">
+      <div class="row"><span class="eyebrow grow">Próximas na fila</span><span class="eyebrow" id="queue-count"></span></div>
+      <div class="list" id="queue"></div>
+    </section>
+
+    <section class="card" id="play-card" hidden>
+      <a class="play" id="play-link" target="_blank" rel="noopener">
+        <span class="ico">🎮</span>
+        <span class="grow"><strong>Jogar no Xbox</strong><small>Seu celular vira o controle: Wii Remote ou controle comum</small></span>
+        <span class="btn small">Abrir</span>
+      </a>
+      <p class="tip">Na primeira vez o celular avisa que a conexão "não é particular". É a rede da casa: toque em <b>Avançado</b> (ou <b>Mostrar detalhes</b>) e depois em <b>Continuar</b> / <b>visitar este site</b>.</p>
+    </section>
+
+    <p class="tip" style="text-align:center"><a href="#" id="rename" style="color:var(--muted)">Não é <span id="me"></span>? Trocar nome</a></p>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const guest = localStorage.getItem('guest-id') || (() => {
+  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  localStorage.setItem('guest-id', id);
+  return id;
+})();
+let name = localStorage.getItem('guest-name') || '';
+let kind = 'musica';
+let queueIds = new Set();
+
+function toast(msg, ms = 2600) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || 'Erro ' + res.status);
+  return json;
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+function showStep() {
+  $('name-step').hidden = !!name;
+  $('main').hidden = !name;
+  $('me').textContent = name;
+  if (!name) setTimeout(() => $('name').focus(), 200);
+}
+
+$('name-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  name = $('name').value.trim();
+  if (!name) return;
+  localStorage.setItem('guest-name', name);
+  showStep();
+  refresh();
+});
+$('rename').addEventListener('click', (e) => {
+  e.preventDefault();
+  $('name').value = name;
+  name = '';
+  showStep();
+});
+
+function setKind(k) {
+  kind = k;
+  $('tab-musica').classList.toggle('on', k === 'musica');
+  $('tab-clipe').classList.toggle('on', k === 'clipe');
+  $('q').placeholder = k === 'clipe' ? 'Clipe, artista ou vídeo' : 'Música ou artista';
+  $('results').innerHTML = '';
+  if ($('q').value.trim()) search();
+}
+$('tab-musica').addEventListener('click', () => setKind('musica'));
+$('tab-clipe').addEventListener('click', () => setKind('clipe'));
+
+$('search-form').addEventListener('submit', (e) => { e.preventDefault(); $('q').blur(); search(); });
+
+let lastResults = [];
+async function search() {
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('results').innerHTML = '<div class="empty"><span class="spin"></span> Procurando…</div>';
+  try {
+    const r = await api('/api/guest/search?kind=' + kind + '&q=' + encodeURIComponent(q));
+    lastResults = r.results || [];
+    renderResults();
+  } catch (err) {
+    $('results').innerHTML = '<div class="empty">' + esc(err.message) + '</div>';
+  }
+}
+
+function renderResults() {
+  if (!lastResults.length) { $('results').innerHTML = '<div class="empty">Nada encontrado.</div>'; return; }
+  $('results').innerHTML = lastResults.map((r, i) =>
+    '<div class="item' + (kind === 'clipe' ? ' clip' : '') + '">' +
+      '<img src="' + esc(r.thumb) + '" alt="" loading="lazy">' +
+      '<div class="grow"><div class="t">' + esc(r.title) + '</div><div class="s">' + esc(r.subtitle) + (r.length ? ' · ' + esc(r.length) : '') + '</div></div>' +
+      (queueIds.has(r.id) ? '<span class="btn small ghost">Na fila</span>' : '<button class="btn small" data-i="' + i + '">Pedir</button>') +
+    '</div>').join('');
+}
+
+$('results').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-i]');
+  if (!b) return;
+  const r = lastResults[+b.dataset.i];
+  b.disabled = true;
+  try {
+    const info = await api('/api/guest/request', { guest, name, kind, id: r.id, title: r.title, subtitle: r.subtitle, thumb: r.thumb, length: r.length || '' });
+    render(info);
+    toast('Pedido feito! Fica de olho na TV 🎶');
+    navigator.vibrate && navigator.vibrate(20);
+  } catch (err) {
+    b.disabled = false;
+    toast(err.message, 3500);
+  }
+});
+
+$('queue').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-cancel]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    await api('/api/guest/cancel', { guest, id: +b.dataset.cancel });
+    refresh();
+  } catch (err) { toast(err.message); b.disabled = false; }
+});
+
+function render(info) {
+  if (info.home) $('home').textContent = info.home;
+  if (info.enabled === false) $('hello-sub').textContent = 'Os pedidos de música estão desligados agora.';
+  const now = info.now;
+  $('now-card').hidden = !now;
+  if (now) {
+    $('now-img').src = now.thumb || 'icon.svg';
+    $('now-title').textContent = now.title;
+    $('now-who').textContent = (now.mine ? 'Seu pedido' : 'Pedido de ' + now.who) + (now.subtitle ? ' · ' + now.subtitle : '');
+  }
+  const q = info.queue || [];
+  queueIds = new Set(q.map((x) => x.videoId).concat(now ? [now.videoId] : []));
+  $('queue-count').textContent = q.length ? q.length + (q.length === 1 ? ' pedido' : ' pedidos') : '';
+  $('queue').innerHTML = q.length ? q.map((x, i) =>
+    '<div class="item' + (x.mine ? ' mine' : '') + (x.kind === 'clipe' ? ' clip' : '') + '">' +
+      '<span class="n">' + (i + 1) + '</span>' +
+      '<img src="' + esc(x.thumb || 'icon.svg') + '" alt="" loading="lazy">' +
+      '<div class="grow"><div class="t">' + esc(x.title) + '</div><div class="s">' + (x.mine ? 'Seu pedido' : 'Pedido de ' + esc(x.who)) + (x.kind === 'clipe' ? ' · clipe' : '') + '</div></div>' +
+      (x.mine ? '<button class="btn small ghost" data-cancel="' + x.id + '">Tirar</button>' : '') +
+    '</div>').join('') : '<div class="empty">Ninguém pediu nada ainda. Começa você!</div>';
+  if (info.wii) { $('play-card').hidden = false; $('play-link').href = info.wii; } else $('play-card').hidden = true;
+  if (lastResults.length) renderResults();
+}
+
+async function refresh() {
+  if (!name) return;
+  try { render(await api('/api/guest/info?guest=' + encodeURIComponent(guest))); } catch (_) {}
+}
+
+showStep();
+refresh();
+setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+</script>
+</body>
+</html>

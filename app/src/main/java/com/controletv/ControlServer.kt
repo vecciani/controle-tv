@@ -38,6 +38,9 @@ class ControlServer(
         // Lets the phone app find the TV on the network
         if (path == "/api/hello") return ok(JSONObject().put("app", "controle-tv").put("name", deviceName(context)).put("kind", deviceKind(context)))
 
+        // Visitas: qualquer celular da rede, sem parear (só pedidos de música e a fila)
+        if (path.startsWith("/api/guest/")) return guest(session, path)
+
         if (path == "/api/pair" && session.method == Method.POST) {
             val token = pairing.pair(body(session).optString("pin"))
                 ?: return error(Response.Status.FORBIDDEN, "PIN errado")
@@ -515,11 +518,93 @@ class ControlServer(
                 ok()
             }
 
+            // Visitas: ajustes, fila (tirar, pular) e a tela de boas-vindas na TV
+            path == "/api/guests" -> ok(Guests.info(context, null).put("settings", Guests.settings(context)))
+
+            path == "/api/guests/settings" && post -> {
+                Guests.configure(context, body(session))
+                ok(Guests.info(context, null).put("settings", Guests.settings(context)))
+            }
+
+            path == "/api/guests/remove" && post -> {
+                Guests.remove(body(session).getLong("id"), null)
+                ok(Guests.info(context, null))
+            }
+
+            path == "/api/guests/skip" && post -> {
+                Guests.skip(context)
+                ok(Guests.info(context, null))
+            }
+
+            path == "/api/guests/clear" && post -> {
+                Guests.clear()
+                ok(Guests.info(context, null))
+            }
+
+            path == "/api/guests/welcome" && post -> {
+                Guests.openWelcome(context)
+                ok()
+            }
+
             path == "/api/adb/probe" && post -> ok(JSONObject().put("report", AdbProbe.run(context)))
 
             path == "/api/adb/retry" && post -> {
                 Adb.retryNow()
                 ok()
+            }
+
+            else -> error(Response.Status.NOT_FOUND, "Rota desconhecida")
+        }
+    }
+
+    /** As rotas abertas às visitas. O QR do Wi-Fi (tem a senha) só sai para a TV e os celulares pareados. */
+    private fun guest(session: IHTTPSession, path: String): Response {
+        val post = session.method == Method.POST
+        fun param(name: String) = session.parameters[name]?.firstOrNull().orEmpty()
+        return when {
+            path == "/api/guest/info" -> ok(Guests.info(context, param("guest").ifEmpty { null }))
+
+            path == "/api/guest/search" -> {
+                if (!Guests.enabled(context)) throw IllegalStateException("Os pedidos estão desligados agora")
+                val q = param("q").trim().take(100)
+                if (q.isEmpty()) throw IllegalArgumentException("Digite o que quer ouvir")
+                val list = JSONArray()
+                if (param("kind") == "clipe") {
+                    YouTube.searchVideos(q).take(12).forEach {
+                        list.put(JSONObject().put("id", it.id).put("title", it.title).put("subtitle", it.channel)
+                            .put("thumb", "https://i.ytimg.com/vi/${it.id}/mqdefault.jpg").put("length", it.length ?: ""))
+                    }
+                } else {
+                    YtMusicSearch.songs(q, 12).forEach {
+                        list.put(JSONObject().put("id", it.videoId).put("title", it.title).put("subtitle", it.subtitle).put("thumb", it.thumbnail))
+                    }
+                }
+                ok(JSONObject().put("results", list))
+            }
+
+            path == "/api/guest/request" && post -> {
+                Guests.add(context, body(session))
+                ok(Guests.info(context, null))
+            }
+
+            path == "/api/guest/cancel" && post -> {
+                val body = body(session)
+                Guests.remove(body.getLong("id"), body.getString("guest"))
+                ok()
+            }
+
+            path == "/api/guest/qr" -> {
+                val content = when (param("what")) {
+                    "wifi" -> {
+                        val token = session.headers["x-token"] ?: param("token")
+                        if (!pairing.isValid(token)) return error(Response.Status.UNAUTHORIZED, "Não pareado")
+                        Guests.wifiQr(context) ?: return error(Response.Status.NOT_FOUND, "Wi-Fi não configurado")
+                    }
+                    else -> Guests.pageUrl() ?: return error(Response.Status.NOT_FOUND, "Sem rede")
+                }
+                val png = Qr.png(content, 480)
+                newFixedLengthResponse(Response.Status.OK, "image/png", png.inputStream(), png.size.toLong())
+                    .apply { addHeader("Cache-Control", "no-store") }
             }
 
             else -> error(Response.Status.NOT_FOUND, "Rota desconhecida")
@@ -596,6 +681,7 @@ class ControlServer(
     private fun page(path: String): Response {
         val name = when (path) {
             "/", "" -> "index.html"
+            "/visita", "/visitas" -> "visita.html"
             else -> path.trimStart('/')
         }
         if (".." in name) return error(Response.Status.FORBIDDEN, "")

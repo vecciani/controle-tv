@@ -814,6 +814,60 @@ function sheetButton(sheet, id, handler) {
   sheet.querySelector(`#${id}`)?.addEventListener('click', handler);
 }
 
+// Visitas: a página /visita (pedidos de música e clipe sem parear), a fila e a tela de boas-vindas
+async function guestsSheet() {
+  let g;
+  try { g = await api('/api/guests'); } catch (e) { toast(e.message, true); return; }
+  const st = g.settings || {};
+  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const queue = g.queue || [];
+  const sheet = openSheet(`
+    <div class="sheet-head"><div><h3>Visitas</h3><p>Quem está no Wi-Fi abre <b>${esc((st.pageUrl || '').replace(/^https?:\/\//, ''))}</b> e pede músicas e clipes, sem parear.</p></div></div>
+    <div class="sheet-actions">
+      <button class="sheet-btn primary" id="g-welcome">${icon('tv')}Mostrar boas-vindas na TV (QR codes)</button>
+      <button class="sheet-btn${st.enabled ? ' on' : ''}" id="g-enabled">${icon('music')}Pedidos das visitas: ${st.enabled ? 'ligados' : 'desligados'}</button>
+    </div>
+
+    <h4>Tocando e na fila</h4>
+    ${g.now ? `<div class="kv"><span>Agora</span><span>${esc(g.now.title)} · ${esc(g.now.who)}</span></div>` : ''}
+    ${queue.length ? queue.map((x, i) => `<div class="kv"><span>${i + 1}. ${esc(x.title)}<br><small>${esc(x.who)}${x.kind === 'clipe' ? ' · clipe' : ''}</small></span><button class="sheet-btn danger" data-remove="${x.id}" style="width:auto">${icon('trash')}</button></div>`).join('') : '<p class="hint small">Nenhum pedido na fila.</p>'}
+    <div class="sheet-actions">
+      ${g.now || queue.length ? `<button class="sheet-btn" id="g-skip">${icon('forward')}Pular para o próximo pedido</button>` : ''}
+      ${queue.length ? `<button class="sheet-btn danger" id="g-clear">${icon('trash')}Limpar a fila</button>` : ''}
+    </div>
+
+    <h4>Wi-Fi no QR code</h4>
+    <p class="hint small">Aparece na tela de boas-vindas para a visita entrar na rede apontando a câmera. Fica só na TV.</p>
+    <input class="name-input" id="g-wifi" placeholder="Nome da rede" autocomplete="off" maxlength="32">
+    <input class="name-input" id="g-pass" placeholder="Senha" autocomplete="off" maxlength="63" style="margin-top:8px">
+
+    <h4>Controle de jogo</h4>
+    <p class="hint small">${st.wiiOnTv ? 'A central do Wii Remote está nesta TV: a página das visitas já mostra "Jogar no Xbox".' : 'Link da central do Wii Remote (ex.: https://192.168.1.20:8443/). Vazio esconde o botão "Jogar no Xbox".'}</p>
+    ${st.wiiOnTv ? '' : '<input class="name-input" id="g-wii" placeholder="https://…:8443/" autocomplete="off">'}
+    <div class="sheet-actions">
+      <button class="sheet-btn primary" id="g-save">${icon('check')}Salvar</button>
+    </div>`);
+  sheet.querySelector('#g-wifi').value = st.wifiName || '';
+  sheet.querySelector('#g-pass').value = st.wifiPassword || '';
+  const wii = sheet.querySelector('#g-wii');
+  if (wii) wii.value = st.wiiUrl || '';
+  const act = (path, body, msg) => async () => {
+    try { await api(path, body || {}); if (msg) toast(msg); guestsSheet(); } catch (e) { toast(e.message, true); }
+  };
+  sheetButton(sheet, 'g-welcome', async () => {
+    try { await api('/api/guests/welcome', {}); toast('Boas-vindas na TV. Voltar fecha.'); closeSheet(); } catch (e) { toast(e.message, true); }
+  });
+  sheetButton(sheet, 'g-enabled', act('/api/guests/settings', { enabled: !st.enabled }, st.enabled ? 'Pedidos desligados' : 'Pedidos ligados'));
+  sheetButton(sheet, 'g-skip', act('/api/guests/skip', {}, 'Próximo pedido'));
+  sheetButton(sheet, 'g-clear', act('/api/guests/clear', {}, 'Fila limpa'));
+  sheet.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', act('/api/guests/remove', { id: +b.dataset.remove }, 'Pedido tirado')));
+  sheetButton(sheet, 'g-save', async () => {
+    const body = { wifiName: sheet.querySelector('#g-wifi').value, wifiPassword: sheet.querySelector('#g-pass').value };
+    if (wii) body.wiiUrl = wii.value;
+    try { await api('/api/guests/settings', body); toast('Salvo'); guestsSheet(); } catch (e) { toast(e.message, true); }
+  });
+}
+
 function appSheet(app) {
   const fav = state.favorites.includes(app.pkg);
   const sheet = openSheet(`
@@ -970,6 +1024,11 @@ function settingsSheet() {
       ${projector ? '' : `<button class="sheet-btn${s.musicClip !== false ? ' on' : ''}" id="s-clip">${icon('music')}Clipe da música no descanso: ${s.musicClip !== false ? 'ligado' : 'desligado'}</button>`}
     </div>
 
+    <h4>Visitas</h4>
+    <div class="sheet-actions">
+      <button class="sheet-btn" id="s-guests">${icon('parent')}Boas-vindas e pedidos de música</button>
+    </div>
+
     <h4>Atualização</h4>
     <div class="kv"><span>Versões</span><span>${projector ? 'projetor' : 'TV'} ${s.version ?? '–'} · telas ${s.webVersion ?? '–'}${native ? ` · celular ${native.version?.() ?? '?'}` : ''}</span></div>
     <div class="kv"><span>Situação</span><span id="s-update-text"></span></div>
@@ -1023,6 +1082,7 @@ function settingsSheet() {
     } catch (e) { toast(e.message, true); }
   });
   sheetButton(sheet, 's-saver', screensaverSheet);
+  sheetButton(sheet, 's-guests', guestsSheet);
   sheetButton(sheet, 's-diag', diagnosticsSheet);
   const nameValue = sheet.querySelector('#s-name-value');
   if (nameValue) nameValue.textContent = s.homeName || '–';
