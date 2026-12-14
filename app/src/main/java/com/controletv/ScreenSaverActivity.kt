@@ -83,6 +83,7 @@ class ScreenSaverActivity : Activity() {
     private val screenW by lazy { resources.displayMetrics.widthPixels }
     private lateinit var clipHolder: FrameLayout
     private var clip: MusicClip? = null
+    private var aerial: AerialLayer? = null
     private val screenH by lazy { resources.displayMetrics.heightPixels }
     private val lightSize by lazy { (screenW * 0.75f).toInt() }
 
@@ -177,13 +178,7 @@ class ScreenSaverActivity : Activity() {
         root.addView(corner, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
 
         setContentView(root)
-        loader.execute {
-            val found = ScreenSaver.photos().shuffled()
-            runOnUiThread {
-                photos = found
-                if (photos.isEmpty()) showPlaceholder() else handler.post(nextPhoto)
-            }
-        }
+        if (ScreenSaver.source(this) == "aerial") startAerial() else startPhotos()
         // After a while, let the TV fall asleep on its own schedule
         handler.postDelayed({ window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }, KEEP_AWAKE_MS)
         if (ScreenSaver.followMusic(this)) startPulse()
@@ -303,6 +298,7 @@ class ScreenSaverActivity : Activity() {
     }
 
     override fun onDestroy() {
+        aerial?.stop()
         clip?.destroy()
         motion.cancel()
         pulse?.stop()
@@ -321,6 +317,30 @@ class ScreenSaverActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         finish()
         return true
+    }
+
+    // ---------- What fills the screen ----------
+
+    private fun startPhotos() {
+        loader.execute {
+            val found = ScreenSaver.photos().shuffled()
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                photos = found
+                if (photos.isEmpty()) showPlaceholder() else handler.post(nextPhoto)
+            }
+        }
+    }
+
+    /** Aerial videos (see [AerialLayer]); without internet, back to the photos. */
+    private fun startAerial() {
+        val layer = AerialLayer(this) {
+            aerial = null
+            if (!isFinishing) startPhotos()
+        }
+        aerial = layer
+        stage.addView(layer.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        layer.start()
     }
 
     // ---------- Photos ----------

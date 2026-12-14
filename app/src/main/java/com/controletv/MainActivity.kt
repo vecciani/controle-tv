@@ -155,6 +155,10 @@ class MainActivity : Activity() {
     private var ytFetchedAt = 0L
     private var ytChanges = -1
     private var ytLoading = false
+    private var clipRows: List<Pair<String, List<JSONObject>>> = emptyList()
+    private var clipFetchedAt = 0L
+    private var clipVersion = -1
+    private var clipLoading = false
     private var shownUrl: String? = null
     private var lastMinute = -1
     private var shownChanges = -1
@@ -163,7 +167,7 @@ class MainActivity : Activity() {
     private val unit by lazy { resources.displayMetrics.widthPixels / 100f } // 1% of screen width
     /** Projector mode: no music or YouTube; brightness, Bluetooth and many more film rows instead. */
     private val isProjector by lazy { deviceKind(this) == "projetor" }
-    private val tabs by lazy { if (isProjector) TABS.filter { it.first != "youtube" } else TABS }
+    private val tabs by lazy { if (isProjector) TABS.filter { it.first != "youtube" && it.first != "clips" } else TABS }
     private var popularMovies: List<JSONObject> = emptyList()
     private var gems: List<JSONObject> = emptyList()
     private var popularSeries: List<JSONObject> = emptyList()
@@ -768,6 +772,7 @@ class MainActivity : Activity() {
             "media" -> "Filmes e séries do seu Stremio"
             "week" -> if (data?.aiItems.isNullOrEmpty()) "Conte seu gosto pelo celular, na aba Semana" else "Sugestões da IA para o seu gosto, renovadas toda segunda"
             "youtube" -> if (ytRows.isEmpty()) "Escolha seus canais pelo celular, na aba YouTube" else "${ytRows.size} canais   ·   abre no SmartTube, sem anúncios"
+            "clips" -> if (clipRows.isEmpty()) "Clipes das suas playlists, sem anúncios" else "Clipes de ${clipRows.size} playlists   ·   abre no SmartTube, sem anúncios"
             "apps" -> "${data?.apps?.size ?: 0} apps na TV"
             "settings" -> if (isProjector) "Telas do projetor, entradas e tela inicial" else "Telas da Fire TV, entradas e tela inicial"
             else -> restSummary()
@@ -976,7 +981,7 @@ class MainActivity : Activity() {
             val sorted = rowOrder.associateWith { id -> HomePrefs.sortFolder(this, id, apps.filter { folders[it.pkg] == id }) }
             val photos = ScreenSaver.photos()
             val aiItems = AiWeekly.items(this)
-            val signature = "s$stremioVersion|y${ytRows.hashCode()}|" + WatchHistory.list(this).joinToString { it.id + it.position / 60_000 } + WatchNext.entries().size +
+            val signature = "s$stremioVersion|y${ytRows.hashCode()}|c${clipRows.hashCode()}|" + WatchHistory.list(this).joinToString { it.id + it.position / 60_000 } + WatchNext.entries().size +
                 rowOrder.joinToString { id -> id + ":" + sorted[id]!!.joinToString(",") { it.pkg } } + "|" + favorites.joinToString() +
                 "|" + photos.joinToString { it.name } + "|" + aiItems.joinToString { it.optString("id") }
             runOnUiThread {
@@ -1000,6 +1005,7 @@ class MainActivity : Activity() {
             "media" -> mediaRows()
             "week" -> weekRows(d)
             "youtube" -> youtubeRows()
+            "clips" -> clipsRows()
             "apps" -> appRows(d)
             "settings" -> settingsRows()
             else -> restRows(d)
@@ -1062,6 +1068,40 @@ class MainActivity : Activity() {
             return
         }
         ytRows.forEach { (channel, videos) -> rows.addView(row(channel, videos.map { videoTile(it) })) }
+    }
+
+    /** One row of music videos per playlist of the home (see [MusicClips]). */
+    private fun clipsRows() {
+        if (clipRows.isEmpty()) {
+            val w = u(21f)
+            val message = if (clipLoading) "Procurando os clipes…" else "Os clipes saem das playlists da tela inicial:\nescolha no celular, Ajustes → Playlists"
+            rows.addView(row("Clipes", listOf(mediaTile(
+                key = "clips:hint", item = null, extra = null, imageUrl = null, fallbackUrl = null,
+                width = w, height = w * 9 / 16, overlay = message, progress = null,
+                textTitle = "Clipes sem anúncios", textInfo = message.replace("\n", " "),
+            ) { if (!clipLoading) { clipFetchedAt = 0L; refreshClips() } })))
+            return
+        }
+        clipRows.forEach { (title, videos) -> rows.addView(row(title, videos.map { videoTile(it) })) }
+    }
+
+    /** The clips of each playlist: every 30 minutes (shuffled again), or right away when the playlists change. */
+    private fun refreshClips() {
+        if (isProjector) return
+        val changed = MusicPlaylists.version != clipVersion
+        if (!changed && System.currentTimeMillis() - clipFetchedAt < 30 * 60_000) return
+        if (clipLoading) return
+        clipVersion = MusicPlaylists.version
+        clipFetchedAt = System.currentTimeMillis()
+        clipLoading = true
+        loader.execute {
+            val loaded = runCatching { MusicClips.rows(this) }.getOrDefault(emptyList())
+            runOnUiThread {
+                clipLoading = false
+                clipRows = loaded
+                loadApps(force = false)
+            }
+        }
     }
 
     /** 16:9 video picture with its title; OK opens it in SmartTube. */
@@ -1131,10 +1171,17 @@ class MainActivity : Activity() {
         val on = ScreenSaver.enabled(this)
         val minutes = ScreenSaver.minutes(this)
         val dim = ScreenSaver.dim(this)
+        val aerial = ScreenSaver.source(this) == "aerial"
         fun changed() { fillRows() }
         rows.addView(row("Descanso de tela", listOf(
-            card("rest:start", "Começar agora", "Mostra suas fotos agora", false, { it.setImageResource(R.drawable.ic_tab_moon) }, iconTile = true) {
+            card("rest:start", "Começar agora", if (aerial) "Mostra os vídeos aéreos agora" else "Mostra suas fotos agora", false, { it.setImageResource(R.drawable.ic_tab_moon) }, iconTile = true) {
                 ScreenSaver.start(this)
+            },
+            card("rest:source", if (aerial) "Vídeos aéreos" else "Suas fotos", "OK troca: suas fotos ou vídeos aéreos, como no Apple TV", false, { it.setImageResource(R.drawable.ic_t_display) }, iconTile = true) {
+                ScreenSaver.setSource(this, if (aerial) "photos" else "aerial"); changed()
+            },
+            card("rest:musiconly", "Só a música", "Apaga a tela e deixa a música tocando; qualquer botão volta", false, { it.setImageResource(R.drawable.ic_m_music) }, iconTile = true) {
+                MusicOnlyActivity.open(this)
             },
             card("rest:on", if (on) "Ligado" else "Desligado", "OK liga ou desliga o descanso", false, { it.setImageResource(R.drawable.ic_t_power) }, iconTile = true) {
                 ScreenSaver.configure(this, !on, null, null); changed()
@@ -2285,6 +2332,10 @@ class MainActivity : Activity() {
         }
         musicControls.addView(musicPlay)
         musicControls.addView(mediaButton(R.drawable.ic_m_next, false) { MediaListener.current(this)?.transportControls?.skipToNext() })
+        // The song's lyrics, full screen, in time with the music
+        musicControls.addView(mediaButton(R.drawable.ic_m_list, false) { LyricsActivity.open(this) })
+        // Só a música: apaga a tela, a música continua
+        musicControls.addView(mediaButton(R.drawable.ic_tab_moon, false) { MusicOnlyActivity.open(this) })
         musicBox.addView(musicControls)
         return musicBox
     }
@@ -2455,6 +2506,7 @@ class MainActivity : Activity() {
         if (Adb.state == Adb.State.OK && statusTicks++ % 30 == 0) loader.execute { WatchNext.refresh() }
         refreshStremio()
         refreshYouTube()
+        refreshClips()
 
         // The layout may have been changed from the phone
         if (HomePrefs.changes != shownChanges || AiWeekly.version != shownAiVersion) {
@@ -2563,6 +2615,7 @@ class MainActivity : Activity() {
             Triple("media", "Filmes e séries", R.drawable.ic_tab_film),
             Triple("week", "Semana", R.drawable.ic_tab_sparkles),
             Triple("youtube", "YouTube", R.drawable.ic_tab_youtube),
+            Triple("clips", "Clipes", R.drawable.ic_tab_clips),
             Triple("apps", "Apps", R.drawable.ic_t_apps),
             Triple("settings", "Configurações", R.drawable.ic_t_settings),
             Triple("rest", "Descanso", R.drawable.ic_tab_moon),

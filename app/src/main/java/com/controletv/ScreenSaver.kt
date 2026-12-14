@@ -34,6 +34,13 @@ object ScreenSaver {
         prefs(context).edit().putBoolean("music", on).apply()
     }
 
+    /** What fills the screen: "photos" (the user's) or "aerial" (aerial videos, Apple TV style). */
+    fun source(context: Context) = prefs(context).getString("source", "photos") ?: "photos"
+
+    fun setSource(context: Context, source: String) {
+        prefs(context).edit().putString("source", if (source == "aerial") "aerial" else "photos").apply()
+    }
+
     fun configure(context: Context, enabled: Boolean?, minutes: Int?, dim: Float?) {
         prefs(context).edit().apply {
             enabled?.let { putBoolean("enabled", it) }
@@ -73,7 +80,7 @@ object ScreenSaver {
 
     /** Called every few seconds by the background service. */
     fun check(context: Context) {
-        if (!enabled(context) || ScreenSaverActivity.visible) return
+        if (!enabled(context) || ScreenSaverActivity.visible || MusicOnlyActivity.visible) return
         if (System.currentTimeMillis() - lastActivity < minutes(context) * 60_000L) return
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         if (!power.isInteractive) return

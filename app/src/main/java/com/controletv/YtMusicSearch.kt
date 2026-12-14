@@ -55,6 +55,27 @@ object YtMusicSearch {
         return rows.mapNotNull { it.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { id -> id.length == 11 } }.distinct()
     }
 
+    /**
+     * The official music videos of a playlist (YouTube Music marks them "OMV"; the rest are
+     * audio tracks with a still picture). Lyric, audio-only and "pseudo" videos are left out.
+     */
+    fun playlistClips(playlistId: String): List<Song> {
+        val rows = mutableListOf<JSONObject>()
+        collect(post(URL_BROWSE, JSONObject().put("context", client()).put("browseId", "VL$playlistId")), rows)
+        val notClips = Regex("(?i)(áudio|audio|lyric|letra|pseudo|visualizer|visualiser)")
+        return rows.filter { "MUSIC_VIDEO_TYPE_OMV" in it.toString() }
+            .mapNotNull { row ->
+                val song = parse(row) ?: return@mapNotNull null
+                // The length sits in a fixed column: "artist • 4:04"
+                val runs = row.optJSONArray("fixedColumns")?.optJSONObject(0)
+                    ?.optJSONObject("musicResponsiveListItemFixedColumnRenderer")?.optJSONObject("text")?.optJSONArray("runs")
+                val length = runs?.let { r -> List(r.length()) { r.getJSONObject(it).optString("text") }.joinToString("") }.orEmpty()
+                if (length.isEmpty()) song else song.copy(subtitle = "${song.subtitle} • $length")
+            }
+            .filter { !notClips.containsMatchIn(it.title) }
+            .distinctBy { it.videoId }
+    }
+
     /** Music videos (subtitle: "Artist • views • length"), as AuraMusic's video mode looks them up. */
     fun videos(query: String, limit: Int = 10): List<Song> = search(query, VIDEOS_FILTER, limit)
 

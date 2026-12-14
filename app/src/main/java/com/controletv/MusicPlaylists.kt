@@ -107,13 +107,16 @@ object MusicPlaylists {
 
     private val lastPick = ConcurrentHashMap<String, String>()
 
+    /** Every playlist behind an entry (its pool, its fixed id, or the search's top results). Blocking. */
+    fun playlistsOf(entry: Entry): List<String> = when {
+        entry.pool.isNotEmpty() -> entry.pool
+        entry.id != null -> listOf(entry.id)
+        else -> searched(entry)
+    }
+
     /** The playlist for this press: never the one played last time, when there's a choice. */
     private fun pick(entry: Entry): String {
-        val options = when {
-            entry.pool.isNotEmpty() -> entry.pool
-            entry.id != null -> listOf(entry.id)
-            else -> searched(entry)
-        }
+        val options = playlistsOf(entry)
         val last = lastPick[entry.title]
         val id = options.filter { it != last }.ifEmpty { options }.random()
         lastPick[entry.title] = id

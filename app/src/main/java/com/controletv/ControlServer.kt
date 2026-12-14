@@ -72,6 +72,7 @@ class ControlServer(
                     )
                     if (ScreenSaver.enabled(context)) HomeWatcher.enableForScreensaver(context)
                 }
+                if (body.has("screensaverSource")) ScreenSaver.setSource(context, body.getString("screensaverSource"))
                 if (body.has("homeName")) HomePrefs.setName(context, body.getString("homeName"))
                 if (body.has("musicClip")) MusicClip.setEnabled(context, body.getBoolean("musicClip"))
                 if (body.has("musicApp")) MusicBridge.setChoice(context, body.getString("musicApp"))
@@ -393,6 +394,8 @@ class ControlServer(
 
             // YouTube without ads: channels picked on the phone, videos opened in SmartTube
             path == "/api/youtube" -> ok(YouTube.status(context))
+            // Music videos of the home's playlists (the TV's "Clipes" tab)
+            path == "/api/clips" -> ok(JSONObject().put("rows", MusicClips.json(context)).put("smartTube", YouTube.smartTube(context) != null))
 
             path == "/api/youtube/channels" ->
                 ok(JSONObject().put("channels", YouTube.searchChannels(session.parameters["q"]?.firstOrNull().orEmpty())))
@@ -430,7 +433,41 @@ class ControlServer(
                 ok()
             }
 
+            // Avisos por cima de qualquer app e timers (celular, Home Assistant, scripts)
+            path == "/api/notify" && post -> {
+                val body = body(session)
+                TvNotice.show(context, body.optString("title"), body.optString("text"), body.optString("kind").ifEmpty { "message" },
+                    body.optInt("seconds", 8), body.optBoolean("sound", true))
+                ok(JSONObject().put("ok", true).put("overlay", HomeWatcher.instance != null))
+            }
+            path == "/api/timers" -> ok(JSONObject().put("timers", TvTimers.json()))
+            path == "/api/timer" && post -> {
+                val body = body(session)
+                TvTimers.add(context, body.getDouble("minutes"), body.optString("label"))
+                ok(JSONObject().put("timers", TvTimers.json()))
+            }
+            path == "/api/timer/cancel" && post -> {
+                TvTimers.cancel(body(session).getLong("id"))
+                ok(JSONObject().put("timers", TvTimers.json()))
+            }
             path == "/api/media" -> ok(MusicBridge.state(context))
+            // The lyrics of what's playing, timed line by line (the TV's "Tocando agora" screen)
+            path == "/api/media/lyrics" && !post -> {
+                val state = MusicBridge.state(context)
+                val title = state.optString("title").takeIf { it.isNotEmpty() && it != "null" }
+                    ?: return ok(JSONObject().put("lines", JSONArray()))
+                val artist = state.optString("artist").takeIf { it != "null" }.orEmpty()
+                ok(Lyrics.find(artist, title, state.optLong("duration")).toJson().put("title", title).put("artist", artist))
+            }
+            // "Só a música": tela preta, a música continua
+            path == "/api/screen/musiconly" && post -> {
+                MusicOnlyActivity.open(context)
+                ok(JSONObject().put("ok", true))
+            }
+            path == "/api/media/lyrics/show" && post -> {
+                LyricsActivity.open(context)
+                ok(JSONObject().put("ok", true))
+            }
 
             path == "/api/media/art" -> {
                 val jpg = MusicBridge.artPng(context) ?: return error(Response.Status.NOT_FOUND, "Sem capa")
@@ -629,6 +666,7 @@ class ControlServer(
                 .put("enabled", ScreenSaver.enabled(context))
                 .put("minutes", ScreenSaver.minutes(context))
                 .put("dim", ScreenSaver.dim(context).toDouble())
+                .put("source", ScreenSaver.source(context))
                 .put("photos", runCatching { ScreenSaver.photos().size }.getOrDefault(0))
                 .put("folder", ScreenSaver.FOLDER)
                 .put("album", GooglePhotos.status(context)))

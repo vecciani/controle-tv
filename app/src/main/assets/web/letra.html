@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tocando agora</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* Tela da TV (1920×1080 no Fire TV): capa à esquerda, letra rolando à direita */
+  html, body { height: 100%; overflow: hidden; background: #0B0B10; }
+  body { cursor: none; }
+  .bg, .bg::after { position: fixed; inset: 0; }
+  .bg { background: #0B0B10 center / cover no-repeat; filter: blur(70px) saturate(160%); transform: scale(1.25); opacity: 0; transition: opacity 1.2s ease; }
+  .bg.on { opacity: .55; }
+  .shade { position: fixed; inset: 0; background:
+      radial-gradient(70% 90% at 20% 50%, rgba(11, 11, 16, .15), rgba(11, 11, 16, .75)),
+      linear-gradient(90deg, rgba(11, 11, 16, .35), rgba(11, 11, 16, .6)); }
+
+  .stage { position: relative; height: 100%; display: grid; grid-template-columns: 34vw 1fr; gap: 5vw; padding: 0 6vw; align-items: center; }
+
+  .now { display: flex; flex-direction: column; gap: 1.6vw; }
+  .cover { width: 26vw; aspect-ratio: 1; border-radius: 1.4vw; overflow: hidden; background: rgba(255, 255, 255, .06);
+    box-shadow: 0 3vw 6vw -2vw rgba(0, 0, 0, .8), inset 0 0 0 1px rgba(255, 255, 255, .1); display: grid; place-items: center; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s ease; }
+  .cover img.on { opacity: 1; }
+  .cover svg { width: 8vw; height: 8vw; color: rgba(255, 255, 255, .5); }
+  .title { font-size: 2.3vw; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; max-width: 30vw;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .artist { font-size: 1.45vw; color: rgba(245, 245, 247, .7); margin-top: -.9vw; }
+  .bar { width: 26vw; height: .35vw; border-radius: 1vw; background: rgba(255, 255, 255, .16); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #F5F5F7; border-radius: 1vw; }
+  .times { width: 26vw; display: flex; justify-content: space-between; font-size: 1vw; color: rgba(245, 245, 247, .55);
+    font-variant-numeric: tabular-nums; margin-top: -1vw; }
+  .hint { font-size: .95vw; color: rgba(245, 245, 247, .4); }
+
+  .lyrics { position: relative; height: 100vh; overflow: hidden;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 72%, transparent 100%);
+            mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 72%, transparent 100%); }
+  .track { position: absolute; left: 0; right: 0; top: 40vh; transition: transform .9s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
+  .line { font-size: 3.1vw; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; padding: .9vw 0;
+    color: rgba(245, 245, 247, .28); transform-origin: left center; transform: scale(.96);
+    transition: color .6s ease, transform .6s cubic-bezier(.2, .8, .2, 1), filter .6s ease; filter: blur(.06vw); }
+  .line.past { color: rgba(245, 245, 247, .2); }
+  .line.on { color: #F5F5F7; transform: scale(1); filter: none; }
+  .line.gap { min-height: 3.8vw; }
+  .line.gap::before { content: "•  •  •"; letter-spacing: .3em; font-size: 2vw; }
+  .plain { font-size: 2.2vw; font-weight: 700; line-height: 1.45; color: rgba(245, 245, 247, .75); white-space: pre-line;
+    position: absolute; left: 0; right: 0; top: 30vh; transition: transform 1.2s linear; }
+  .empty { position: absolute; top: 50%; transform: translateY(-50%); font-size: 2.4vw; font-weight: 700; color: rgba(245, 245, 247, .5); }
+  .empty small { display: block; font-size: 1.2vw; font-weight: 500; margin-top: .8vw; color: rgba(245, 245, 247, .4); }
+</style>
+</head>
+<body>
+<div class="bg" id="bg"></div>
+<div class="shade"></div>
+<div class="stage">
+  <div class="now">
+    <div class="cover" id="cover">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <img id="art" alt="" hidden>
+    </div>
+    <div class="title" id="title">Nada tocando</div>
+    <div class="artist" id="artist"></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+    <div class="hint">OK pausa · ◀ ▶ troca de música · Voltar fecha</div>
+  </div>
+  <div class="lyrics" id="lyrics"></div>
+</div>
+<script>
+const key = new URLSearchParams(location.search).get('key') || '';
+const $ = (id) => document.getElementById(id);
+// Highlight a line a little before it is sung: it reads in time
+const LEAD = 250;
+
+let state = null;      // last /api/media
+let fetchedAt = 0;     // when it arrived (performance.now)
+let songKey = '';
+let lines = [];        // [{ t, text }]
+let plain = null;
+let current = -2;
+let artKey = -1;
+
+async function api(path) {
+  const r = await fetch(path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(key));
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+const fmt = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function position() {
+  if (!state) return 0;
+  const p = state.position + (state.playing ? performance.now() - fetchedAt : 0);
+  return state.duration ? Math.min(p, state.duration) : p;
+}
+
+async function poll() {
+  try {
+    state = await api('/api/media');
+    fetchedAt = performance.now();
+    const k = `${state.title || ''}|${state.artist || ''}`;
+    if (k !== songKey) { songKey = k; newSong(); }
+    if (state.artKey !== artKey) { artKey = state.artKey; loadArt(); }
+  } catch (_) { /* a TV sem rede: tenta de novo */ }
+  setTimeout(poll, 1000);
+}
+
+function newSong() {
+  $('title').textContent = state.title || 'Nada tocando';
+  $('artist').textContent = state.artist || '';
+  $('dur').textContent = fmt(state.duration);
+  lines = []; plain = null; current = -2;
+  $('lyrics').replaceChildren();
+  if (!state.title) return;
+  const asked = songKey;
+  showEmpty('Procurando a letra…');
+  api('/api/media/lyrics').then((r) => {
+    if (asked !== songKey) return;
+    lines = r.lines || [];
+    plain = r.plain || null;
+    renderLyrics();
+  }).catch(() => { if (asked === songKey) showEmpty('Sem letra para esta música'); });
+}
+
+function showEmpty(text, sub = '') {
+  const d = document.createElement('div');
+  d.className = 'empty';
+  d.textContent = text;
+  if (sub) { const s = document.createElement('small'); s.textContent = sub; d.append(s); }
+  $('lyrics').replaceChildren(d);
+}
+
+function renderLyrics() {
+  const box = $('lyrics');
+  if (lines.length) {
+    const track = document.createElement('div');
+    track.className = 'track';
+    track.id = 'track';
+    for (const l of lines) {
+      const d = document.createElement('div');
+      d.className = 'line' + (l.text ? '' : ' gap');
+      d.textContent = l.text;
+      track.append(d);
+    }
+    box.replaceChildren(track);
+    current = -2;
+  } else if (plain) {
+    const d = document.createElement('div');
+    d.className = 'plain';
+    d.id = 'plain';
+    d.textContent = plain;
+    box.replaceChildren(d);
+  } else {
+    showEmpty('Sem letra para esta música', 'Aproveite o som');
+  }
+}
+
+function loadArt() {
+  const img = $('art');
+  const url = `/api/media/art?token=${encodeURIComponent(key)}&k=${artKey}`;
+  const probe = new Image();
+  probe.onload = () => {
+    img.src = url; img.hidden = false;
+    requestAnimationFrame(() => img.classList.add('on'));
+    $('cover').querySelector('svg').style.display = 'none';
+    $('bg').style.backgroundImage = `url("${url}")`;
+    $('bg').classList.add('on');
+  };
+  probe.onerror = () => {
+    img.classList.remove('on'); img.hidden = true;
+    $('cover').querySelector('svg').style.display = '';
+    $('bg').classList.remove('on');
+  };
+  probe.src = url;
+}
+
+function tick() {
+  const p = position();
+  if (state) {
+    $('bar').style.width = state.duration ? `${(p / state.duration) * 100}%` : '0';
+    $('pos').textContent = fmt(p);
+  }
+  if (lines.length) {
+    let i = -1;
+    while (i + 1 < lines.length && lines[i + 1].t <= p + LEAD) i++;
+    if (i !== current) {
+      current = i;
+      const track = $('track');
+      if (track) {
+        const els = track.children;
+        for (let j = 0; j < els.length; j++) {
+          els[j].classList.toggle('on', j === i);
+          els[j].classList.toggle('past', j < i);
+        }
+        const el = els[Math.max(0, i)];
+        track.style.transform = `translateY(${-(el ? el.offsetTop + el.offsetHeight / 2 : 0)}px)`;
+      }
+    }
+  } else if (plain && state && state.duration) {
+    // Sem tempo por linha: rola devagar conforme a música anda
+    const d = $('plain');
+    if (d) {
+      const room = Math.max(0, d.scrollHeight - window.innerHeight * 0.45);
+      d.style.transform = `translateY(${-(p / state.duration) * room}px)`;
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+poll();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

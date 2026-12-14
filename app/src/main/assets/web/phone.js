@@ -762,7 +762,7 @@ async function playlistsSheet() {
     }));
   };
   const save = async () => {
-    try { ({ playlists: list } = await api('/api/playlists', { playlists: list })); paint(); paintSuggestions(); }
+    try { ({ playlists: list } = await api('/api/playlists', { playlists: list })); clipsCache = null; paint(); paintSuggestions(); }
     catch (e) { toast(e.message, true); }
   };
   const paint = () => {
@@ -1296,8 +1296,14 @@ async function screensaverSheet() {
   await refreshStatus();
   const saver = state.status?.screensaver || { enabled: true, minutes: 2, dim: 0.35, photos: 0 };
   const sheet = openSheet(`
-    <div class="sheet-head"><div><h3>Tela de descanso</h3><p>Fotos, relógio e música quando a TV fica parada</p></div></div>
+    <div class="sheet-head"><div><h3>Tela de descanso</h3><p>Fotos ou vídeos aéreos, relógio e música quando a TV fica parada</p></div></div>
     <button class="sheet-btn${saver.enabled ? ' on' : ''}" id="v-toggle">${icon(saver.enabled ? 'check' : 'x')}${saver.enabled ? 'Ligada' : 'Desligada'}</button>
+    <h4>O que aparece</h4>
+    <div class="segmented" id="v-source">
+      <button data-source="photos"${saver.source !== 'aerial' ? ' class="on"' : ''}>Suas fotos</button>
+      <button data-source="aerial"${saver.source === 'aerial' ? ' class="on"' : ''}>Vídeos aéreos</button>
+    </div>
+    <p class="hint small">${icon('info')}<span>Vídeos aéreos: os do Apple TV e os da Fire TV, em alta definição. De noite, mais cenas noturnas.</span></p>
     <h4>Entrar depois de</h4>
     <div class="lang-row" id="v-minutes"></div>
     <h4>Escurecer as fotos</h4>
@@ -1340,6 +1346,10 @@ async function screensaverSheet() {
   sheetButton(sheet, 'v-album-off', async () => {
     try { await api('/api/screensaver/album', { url: '' }); toast('Álbum desligado'); screensaverSheet(); }
     catch (e) { toast(e.message, true); }
+  });
+  sheet.querySelector('#v-source').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b && !b.classList.contains('on')) save({ screensaverSource: b.dataset.source }, b.dataset.source === 'aerial' ? 'Descanso com vídeos aéreos' : 'Descanso com suas fotos');
   });
   sheetButton(sheet, 'v-toggle', () => save({ screensaver: !saver.enabled }, saver.enabled ? 'Tela de descanso desligada' : 'Tela de descanso ligada'));
   sheet.querySelector('#v-minutes').replaceChildren(...SAVER_MINUTES.map((m) => {
@@ -1458,6 +1468,85 @@ const ICON_OF = { dir: 'folder', video: 'film', apk: 'package', image: 'image', 
 
 let filesPath = '/sdcard';
 let transfer = null; // { label, done, total }
+
+// ---------- Avisos na TV: aparecem por cima de qualquer app; timers avisam com som ----------
+
+const NOTICE_PRESETS = ['Jantar na mesa!', 'Hora de dormir', 'Desce aqui um minuto', 'Chegou visita', 'Pausa para o café'];
+const TIMER_PRESETS = [5, 10, 15, 30, 45, 60];
+
+async function noticeSheet() {
+  const sheet = openSheet(`
+    <div class="sheet-head"><div><h3>Avisar na TV</h3><p>Aparece no canto da tela por cima de qualquer app, até no meio de um filme.</p></div></div>
+    <h4>Mensagem</h4>
+    <input class="name-input" id="n-text" maxlength="200" autocomplete="off" placeholder="Escreva o aviso" enterkeyhint="send">
+    <div class="chips notice-presets" id="n-presets"></div>
+    <div class="sheet-actions"><button class="sheet-btn primary" id="n-send">${icon('bell')}Mostrar na TV</button></div>
+    <h4>Timer</h4>
+    <input class="name-input" id="t-label" maxlength="60" autocomplete="off" placeholder="Para quê? (ex.: pizza no forno)">
+    <div class="chips notice-presets" id="t-presets"></div>
+    <div id="t-list"></div>`);
+  const text = sheet.querySelector('#n-text');
+  const send = async (msg) => {
+    msg = (msg ?? text.value).trim();
+    if (!msg) { toast('Escreva o aviso', true); return; }
+    try {
+      const r = await api('/api/notify', { text: msg, sound: true });
+      toast(r.overlay ? 'Aviso na TV' : 'Mostrado como aviso simples (ative o Controle total)');
+      text.value = '';
+    } catch (e) { toast(e.message, true); }
+  };
+  sheet.querySelector('#n-presets').replaceChildren(...NOTICE_PRESETS.map((p) => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = p;
+    b.onclick = () => send(p);
+    return b;
+  }));
+  text.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  sheetButton(sheet, 'n-send', () => send());
+
+  const list = sheet.querySelector('#t-list');
+  const left = (ms) => {
+    const s = Math.ceil(ms / 1000);
+    return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  let timers = [];
+  let fetchedAt = Date.now();
+  const paint = () => {
+    list.replaceChildren(...timers.map((t) => {
+      const row = document.createElement('div');
+      row.className = 'timer-row';
+      row.innerHTML = `<span class="pl-icon">${icon('timer')}</span><div><strong></strong><small></small></div><button class="round" aria-label="Cancelar">${icon('x')}</button>`;
+      row.querySelector('strong').textContent = t.label;
+      row.querySelector('small').textContent = `faltam ${left(t.left - (Date.now() - fetchedAt))}`;
+      row.querySelector('button').onclick = async () => {
+        try { ({ timers = [] } = await api('/api/timer/cancel', { id: t.id })); fetchedAt = Date.now(); paint(); } catch (e) { toast(e.message, true); }
+      };
+      return row;
+    }));
+  };
+  sheet.querySelector('#t-presets').replaceChildren(...TIMER_PRESETS.map((m) => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = m >= 60 ? `${m / 60} h` : `${m} min`;
+    b.onclick = async () => {
+      try {
+        ({ timers = [] } = await api('/api/timer', { minutes: m, label: sheet.querySelector('#t-label').value.trim() }));
+        fetchedAt = Date.now();
+        sheet.querySelector('#t-label').value = '';
+        paint();
+        toast(`Timer de ${b.textContent} ligado`);
+      } catch (e) { toast(e.message, true); }
+    };
+    return b;
+  }));
+  try { ({ timers = [] } = await api('/api/timers')); fetchedAt = Date.now(); } catch (_) {}
+  paint();
+  // Contagem regressiva enquanto a folha estiver aberta
+  const clock = setInterval(() => { if (!document.body.contains(list)) clearInterval(clock); else if (timers.length) paint(); }, 1000);
+}
+
+$('q-notice').addEventListener('click', noticeSheet);
 
 $('q-files').addEventListener('click', () => {
   if (!native) { toast('O gerenciador de arquivos funciona no app Controle TV do celular', true); return; }
@@ -1994,6 +2083,12 @@ function renderSongs(songs) {
 }
 $('music-search').addEventListener('submit', (e) => { e.preventDefault(); musicSearch(true); });
 $('music-results').addEventListener('click', () => musicSearch(false));
+$('music-screenoff').addEventListener('click', async () => {
+  try { await api('/api/screen/musiconly', {}); toast('Tela apagada, a música continua. Qualquer botão do controle volta'); } catch (e) { toast(e.message, true); }
+});
+$('music-lyrics').addEventListener('click', async () => {
+  try { await api('/api/media/lyrics/show', {}); toast('Letra na TV'); } catch (e) { toast(e.message, true); }
+});
 
 // ---------- Filmes (Stremio) ----------
 // Library and "continue watching" from the user's Stremio account, plus Stremio's public
@@ -2056,10 +2151,14 @@ $('movies-search').addEventListener('input', () => {
 
 const ytVideos = new Map(); // channel id → { at, videos }
 
+let ytMode = 'channels';
+let clipsCache = null; // { at, rows }
+
 async function loadYouTube() {
   const body = $('yt-body');
   const query = $('yt-search').value.trim();
-  if (query) return searchYouTube(query);
+  if (query) return searchYouTube(ytMode === 'clips' ? `${query} clipe oficial` : query);
+  if (ytMode === 'clips') return loadClips();
   let yt;
   try { yt = await api('/api/youtube'); } catch (e) { body.replaceChildren(hintText(e.message)); return; }
   body.replaceChildren();
@@ -2083,6 +2182,35 @@ async function loadYouTube() {
       .then((videos) => section.querySelector('.shelf-row').replaceChildren(...videos.slice(0, 15).map((v) => videoCard(v))))
       .catch(() => section.querySelector('.shelf-row').replaceChildren(hintText('Não deu para carregar este canal agora')));
   }
+}
+
+/** Clips of the TV home's playlists: one shelf each, shuffled on the TV every half hour. */
+async function loadClips(force = false) {
+  const body = $('yt-body');
+  if (!clipsCache || force || Date.now() - clipsCache.at > 10 * 60_000) {
+    body.replaceChildren(hintText('Procurando os clipes das suas playlists…'));
+    try {
+      const { rows } = await api('/api/clips');
+      clipsCache = { at: Date.now(), rows };
+    } catch (e) { body.replaceChildren(hintText(e.message)); return; }
+  }
+  if (ytMode !== 'clips' || $('yt-search').value.trim()) return;
+  const { rows } = clipsCache;
+  if (!rows.length) {
+    const card = noteCard('music', 'Sem clipes ainda', 'Os clipes saem das playlists da tela inicial da TV. Escolha os humores em Ajustes → Playlists.');
+    const add = document.createElement('button');
+    add.className = 'pill glow';
+    add.innerHTML = `${icon('music')}Escolher playlists`;
+    add.onclick = playlistsSheet;
+    card.querySelector('div').append(add);
+    body.replaceChildren(card);
+    return;
+  }
+  const shuffle = document.createElement('button');
+  shuffle.className = 'install-btn';
+  shuffle.innerHTML = `${icon('refresh')}<span>Sortear outros clipes</span>`;
+  shuffle.onclick = () => loadClips(true);
+  body.replaceChildren(...rows.map((r) => shelf(r.title, r.videos.map((v) => videoCard(v)))), shuffle);
 }
 
 async function channelVideos(id) {
@@ -2229,6 +2357,14 @@ function hintText(text) {
 }
 
 $('yt-channels').addEventListener('click', channelsSheet);
+$('yt-mode').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  ytMode = btn.dataset.mode;
+  $('yt-mode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
+  $('yt-search').placeholder = ytMode === 'clips' ? 'Buscar clipes' : 'Buscar vídeos';
+  loadYouTube();
+});
 $('yt-search').addEventListener('search', () => loadYouTube());
 $('yt-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('yt-search').blur(); loadYouTube(); } });
 

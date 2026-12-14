@@ -22,10 +22,12 @@ class HomeWatcher : AccessibilityService() {
 
     override fun onServiceConnected() {
         running = true
+        instance = this
     }
 
     override fun onDestroy() {
         running = false
+        instance = null
         super.onDestroy()
     }
 
@@ -101,6 +103,10 @@ class HomeWatcher : AccessibilityService() {
         }
 
         @Volatile var running = false
+
+        /** The connected service: it can draw over any app (see [TvNotice]). */
+        @Volatile var instance: HomeWatcher? = null
+            private set
             private set
 
         @Volatile private var homePressedAt = 0L

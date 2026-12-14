@@ -29,7 +29,8 @@
         android:icon="@drawable/ic_app"
         android:label="Controle TV"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config">
 
         <activity
             android:name=".MainActivity"
@@ -71,6 +72,19 @@
             android:noHistory="true" />
 
         <!-- Boas-vindas para as visitas: QR codes do Wi-Fi e da página de pedidos -->
+        <activity
+            android:name=".MusicOnlyActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
+        <activity
+            android:name=".LyricsActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
         <activity
             android:name=".WelcomeActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"

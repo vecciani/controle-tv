@@ -66,6 +66,7 @@
         <button class="quick-btn violet" data-tab="keyboard"><i data-icon="keyboard"></i><span>Teclado</span></button>
         <button class="quick-btn pink" id="q-power"><i data-icon="power"></i><span>Energia</span></button>
         <button class="quick-btn" id="q-files"><i data-icon="folder"></i><span>Arquivos</span></button>
+        <button class="quick-btn" id="q-notice"><i data-icon="bell"></i><span>Avisar</span></button>
       </div>
 
       <!-- Projector only: brightness and Bluetooth (in place of the music card) -->
@@ -99,6 +100,8 @@
           <button class="round" data-media="prev" aria-label="Anterior"><i data-icon="skipBack"></i></button>
           <button class="round glow-btn" data-media="playpause" id="music-play" aria-label="Tocar/Pausar"><i data-icon="play"></i></button>
           <button class="round" data-media="next" aria-label="Próxima"><i data-icon="skipForward"></i></button>
+          <button class="round" id="music-lyrics" aria-label="Letra na TV" title="Letra na TV"><i data-icon="lyrics"></i></button>
+          <button class="round" id="music-screenoff" aria-label="Apagar a tela, só a música" title="Só a música"><i data-icon="moon"></i></button>
           <button class="round" data-key="voldown" data-repeat aria-label="Diminuir volume"><i data-icon="minus"></i></button>
           <button class="round" data-key="volup" data-repeat aria-label="Aumentar volume"><i data-icon="plus"></i></button>
         </div>
@@ -246,6 +249,10 @@
       <div class="page-head">
         <div><p class="hello-date">Sem anúncios, no SmartTube</p><h1>YouTube</h1></div>
         <button class="status" id="yt-channels"><i data-icon="pencil"></i><span>Canais</span></button>
+      </div>
+      <div class="segmented" id="yt-mode">
+        <button data-mode="channels" class="on">Canais</button>
+        <button data-mode="clips">Clipes</button>
       </div>
       <label class="search">
         <i data-icon="search"></i>

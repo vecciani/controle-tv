@@ -7,7 +7,6 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -141,7 +140,7 @@ object Guests {
             ).also { queue += it }
         }
         val position = synchronized(queue) { queue.indexOf(request) + 1 }
-        toast(context, if (current == null && position == 1) "🎵 $who pediu: ${request.title}" else "🎵 $who pediu: ${request.title} (${position}º na fila)")
+        TvNotice.show(context, "$who pediu", if (current == null && position == 1) request.title else "${request.title} · ${position}º na fila", "music")
         return request
     }
 
@@ -181,11 +180,11 @@ object Guests {
             runCatching {
                 if (r.kind == "clipe") YouTube.open(context, r.videoId) else MusicBridge.playSong(context, r.videoId)
             }.onFailure {
-                toast(context, "Não consegui tocar o pedido de ${r.who}: ${it.message}")
+                TvNotice.show(context, "Não consegui tocar o pedido de ${r.who}", it.message ?: "", "bell")
                 current = null
                 return@post
             }
-            toast(context, "▶ Pedido de ${r.who}: ${r.title}")
+            TvNotice.show(context, "Pedido de ${r.who}", r.title, "music", seconds = 6)
         }
     }
 
@@ -202,7 +201,7 @@ object Guests {
             return dur > 0 && position(c) >= dur - 2_500
         }
         if (playing) return false
-        return MainActivity.visible || ScreenSaverActivity.visible || WelcomeActivity.visible || musicApp
+        return MainActivity.visible || ScreenSaverActivity.visible || WelcomeActivity.visible || LyricsActivity.visible || MusicOnlyActivity.visible || musicApp
     }
 
     private fun position(c: android.media.session.MediaController): Long {
@@ -238,9 +237,5 @@ object Guests {
 
     fun openWelcome(context: Context) {
         context.startActivity(Intent(context, WelcomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    private fun toast(context: Context, text: String) {
-        main.post { Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show() }
     }
 }
