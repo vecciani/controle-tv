@@ -19,7 +19,7 @@ const state = {
 async function api(path, body) {
   const res = await fetch(path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json', 'X-Token': token || '' },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Token': token || '' },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401) { token = null; store.remove('token'); connect(); throw new Error('Reconectando…'); }
@@ -731,8 +731,10 @@ $('device-switch').addEventListener('click', devicesSheet);
 
 async function playlistsSheet() {
   const sheet = openSheet(`
-    <div class="sheet-head"><div><h3>Playlists da tela inicial</h3><p>Aparecem na TV, embaixo da música. Toque nas setas para mudar a ordem.</p></div></div>
+    <div class="sheet-head"><div><h3>Playlists da tela inicial</h3><p>Aparecem na TV, embaixo da música. Sempre começam numa música sorteada, no aleatório.</p></div></div>
     <div id="pl-list"><p class="hint">Carregando…</p></div>
+    <h4>Sugestões</h4>
+    <div class="chips" id="pl-suggest"></div>
     <h4>Adicionar</h4>
     <label class="search">${icon('search')}<input id="pl-query" type="search" placeholder="Pesquisar playlists (samba, worship, rock…)" autocomplete="off" enterkeyhint="search"></label>
     <div id="pl-results"></div>
@@ -743,9 +745,24 @@ async function playlistsSheet() {
     <div class="sheet-actions"><button class="sheet-btn" id="pl-done">${icon('check')}Pronto</button></div>`);
   const listBox = sheet.querySelector('#pl-list');
   const results = sheet.querySelector('#pl-results');
+  const suggestBox = sheet.querySelector('#pl-suggest');
   let list = [];
+  let suggestions = [];
+  const paintSuggestions = () => {
+    suggestBox.replaceChildren(...suggestions.map((s) => {
+      const chip = document.createElement('button');
+      const added = list.some((p) => p.title === s.title);
+      chip.className = 'chip' + (added ? ' on' : '');
+      chip.textContent = s.title;
+      chip.onclick = () => {
+        const i = list.findIndex((p) => p.title === s.title);
+        if (i >= 0) { list.splice(i, 1); save(); } else add({ title: s.title, pool: s.pool });
+      };
+      return chip;
+    }));
+  };
   const save = async () => {
-    try { ({ playlists: list } = await api('/api/playlists', { playlists: list })); paint(); }
+    try { ({ playlists: list } = await api('/api/playlists', { playlists: list })); paint(); paintSuggestions(); }
     catch (e) { toast(e.message, true); }
   };
   const paint = () => {
@@ -757,7 +774,7 @@ async function playlistsSheet() {
         <button class="round" aria-label="Subir"${i === 0 ? ' disabled' : ''}>${icon('up')}</button>
         <button class="round" aria-label="Tirar">${icon('trash')}</button>`;
       row.querySelector('strong').textContent = p.title;
-      row.querySelector('small').textContent = p.id ? 'Playlist escolhida' : 'Muda toda semana (YouTube Music)';
+      row.querySelector('small').textContent = p.pool?.length ? `Alterna entre ${p.pool.length} playlists` : p.id ? 'Playlist escolhida' : 'Busca no YouTube Music';
       const [upBtn, delBtn] = row.querySelectorAll('button');
       upBtn.onclick = () => { if (i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; save(); } };
       delBtn.onclick = () => { list.splice(i, 1); save(); };
@@ -770,8 +787,9 @@ async function playlistsSheet() {
     save();
     toast(`${entry.title} adicionada`);
   };
-  try { ({ playlists: list } = await api('/api/playlists')); } catch (e) { toast(e.message, true); }
+  try { ({ playlists: list, suggestions = [] } = await api('/api/playlists')); } catch (e) { toast(e.message, true); }
   paint();
+  paintSuggestions();
 
   const input = sheet.querySelector('#pl-query');
   let timer;

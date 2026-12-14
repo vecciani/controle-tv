@@ -139,18 +139,44 @@ object MusicBridge {
     }
 
     /**
-     * Plays a YouTube Music playlist: AuraMusic starts it as its queue right away; SmartTube shows
-     * the playlist to pick from.
+     * Plays a YouTube Music playlist, from [startVideo] when given: AuraMusic starts it as its
+     * queue right away (and, with [shuffle], turns its shuffle on); SmartTube plays that song
+     * inside the playlist, or shows the playlist to pick from.
      */
-    fun playPlaylist(context: Context, playlistId: String) {
+    fun playPlaylist(context: Context, playlistId: String, startVideo: String? = null, shuffle: Boolean = false) {
         if (!Regex("[\\w-]{10,64}").matches(playlistId)) throw IllegalArgumentException("Playlist inválida")
+        val start = startVideo?.takeIf { Regex("[A-Za-z0-9_-]{11}").matches(it) }
         if (useSmartTube(context)) {
             val pkg = YouTube.smartTube(context) ?: throw IllegalStateException("Instale o SmartTube na TV")
-            open(context, pkg, Uri.parse("https://www.youtube.com/playlist?list=$playlistId"), returnHome = false)
+            val uri = if (start != null) "https://www.youtube.com/watch?v=$start&list=$playlistId"
+            else "https://www.youtube.com/playlist?list=$playlistId"
+            open(context, pkg, Uri.parse(uri), returnHome = false)
             return
         }
         val app = musicApp(context) ?: throw IllegalStateException("Instale o AuraMusic na TV")
-        open(context, app, Uri.parse("https://music.youtube.com/watch?list=$playlistId"), returnHome = true)
+        val uri = if (start != null) "https://music.youtube.com/watch?v=$start&list=$playlistId"
+        else "https://music.youtube.com/watch?list=$playlistId"
+        open(context, app, Uri.parse(uri), returnHome = true)
+        if (shuffle) shuffleWhenReady(context.applicationContext, app, 0)
+    }
+
+    /**
+     * Turns on the app's shuffle once its player is up, and again a few seconds later in case
+     * loading the new queue reset it. Media3 and MediaSessionCompat players take the compat
+     * library's "set shuffle mode" custom action (there's no framework call for it).
+     */
+    private fun shuffleWhenReady(context: Context, app: String, tries: Int, sent: Int = 0) {
+        if (tries > 15 || sent >= 2) return
+        main.postDelayed({
+            val session = MediaListener.sessionOf(context, app)
+            if (session?.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                session.transportControls.sendCustomAction(
+                    "android.support.v4.media.session.action.SET_SHUFFLE_MODE",
+                    android.os.Bundle().apply { putInt("android.support.v4.media.session.action.ARGUMENT_SHUFFLE_MODE", 1) },
+                )
+                shuffleWhenReady(context, app, tries + 5, sent + 1)
+            } else shuffleWhenReady(context, app, tries + 1, sent)
+        }, if (sent == 0) 1_000L else 5_000L)
     }
 
     /** Opens the music app's search screen (from the home widget). */

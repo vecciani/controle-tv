@@ -334,7 +334,7 @@ class ControlServer(
             }
 
             // The home's playlist shortcuts: list, save, search YouTube Music, read a pasted link
-            path == "/api/playlists" && !post -> ok(JSONObject().put("playlists", MusicPlaylists.json(context)))
+            path == "/api/playlists" && !post -> ok(JSONObject().put("playlists", MusicPlaylists.json(context)).put("suggestions", MusicPlaylists.suggestions()))
 
             path == "/api/playlists" && post -> {
                 MusicPlaylists.save(context, body(session).getJSONArray("playlists"))
@@ -672,10 +672,25 @@ class ControlServer(
         return fresh
     }
 
+    /**
+     * The request's JSON, read as UTF-8. NanoHTTPD's parseBody decodes a body without a charset
+     * as US-ASCII, which turned every accent into "�" (and the phone saved it back, so a
+     * playlist called "músicas…" grew into "m����…").
+     */
     private fun body(session: IHTTPSession): JSONObject {
-        val files = HashMap<String, String>()
-        session.parseBody(files)
-        return files["postData"]?.let { JSONObject(it) } ?: JSONObject()
+        val length = session.headers["content-length"]?.toIntOrNull() ?: return JSONObject()
+        if (length <= 0) return JSONObject()
+        if (length > 4 shl 20) throw IllegalArgumentException("Pedido grande demais")
+        val bytes = ByteArray(length)
+        val input = session.inputStream
+        var read = 0
+        while (read < length) {
+            val n = input.read(bytes, read, length - read)
+            if (n < 0) break
+            read += n
+        }
+        val text = String(bytes, 0, read, Charsets.UTF_8).trim()
+        return if (text.isEmpty()) JSONObject() else JSONObject(text)
     }
 
     private fun page(path: String): Response {

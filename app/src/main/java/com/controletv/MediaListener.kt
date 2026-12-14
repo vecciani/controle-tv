@@ -25,6 +25,17 @@ class MediaListener : NotificationListenerService() {
             Adb.shell("cmd notification allow_listener $COMPONENT")
         }
 
+        /** The media session of the app [pkg], if it has one. */
+        fun sessionOf(context: Context, pkg: String): MediaController? {
+            if (!enabled(context)) return null
+            val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+            return try {
+                manager.getActiveSessions(ComponentName(context, MediaListener::class.java)).firstOrNull { it.packageName == pkg }
+            } catch (e: SecurityException) {
+                null
+            }
+        }
+
         /** The session that's playing now, or the most recent one. */
         fun current(context: Context): MediaController? {
             if (!enabled(context)) return null

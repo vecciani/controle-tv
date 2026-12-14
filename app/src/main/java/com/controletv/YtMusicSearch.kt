@@ -13,6 +13,7 @@ object YtMusicSearch {
     data class Song(val videoId: String, val title: String, val subtitle: String, val thumbnail: String?)
 
     private const val URL_SEARCH = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
+    private const val URL_BROWSE = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
     // The "Songs" and "Videos" filters of YouTube Music's search
     private const val SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
     private const val VIDEOS_FILTER = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"
@@ -44,6 +45,16 @@ object YtMusicSearch {
         }.distinctBy { it.id }.take(limit)
     }
 
+    /** The song ids of a playlist (its first page, up to ~100), in order. */
+    fun playlistSongs(playlistId: String): List<String> {
+        val body = JSONObject()
+            .put("context", client())
+            .put("browseId", "VL$playlistId")
+        val rows = mutableListOf<JSONObject>()
+        collect(post(URL_BROWSE, body), rows)
+        return rows.mapNotNull { it.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { id -> id.length == 11 } }.distinct()
+    }
+
     /** Music videos (subtitle: "Artist • views • length"), as AuraMusic's video mode looks them up. */
     fun videos(query: String, limit: Int = 10): List<Song> = search(query, VIDEOS_FILTER, limit)
 
@@ -53,13 +64,14 @@ object YtMusicSearch {
         return rows.mapNotNull { parse(it) }.distinctBy { it.videoId }.take(limit)
     }
 
-    private fun request(query: String, filter: String): JSONObject {
-        val body = JSONObject()
-            .put("context", JSONObject().put("client", JSONObject()
-                .put("clientName", "WEB_REMIX").put("clientVersion", "1.20241023.01.00").put("hl", "pt").put("gl", "BR")))
-            .put("query", query)
-            .put("params", filter)
-        val conn = URL(URL_SEARCH).openConnection() as HttpURLConnection
+    private fun client() = JSONObject().put("client", JSONObject()
+        .put("clientName", "WEB_REMIX").put("clientVersion", "1.20241023.01.00").put("hl", "pt").put("gl", "BR"))
+
+    private fun request(query: String, filter: String): JSONObject =
+        post(URL_SEARCH, JSONObject().put("context", client()).put("query", query).put("params", filter))
+
+    private fun post(url: String, body: JSONObject): JSONObject {
+        val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 8_000
         conn.readTimeout = 12_000

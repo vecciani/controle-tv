@@ -2229,7 +2229,7 @@ class MainActivity : Activity() {
         toast("Abrindo ${mood.title}…")
         loader.execute {
             val result = runCatching {
-                MusicBridge.playPlaylist(this, MusicPlaylists.playlistId(mood))
+                MusicPlaylists.play(this, mood)
                 mood.title
             }
             runOnUiThread {
