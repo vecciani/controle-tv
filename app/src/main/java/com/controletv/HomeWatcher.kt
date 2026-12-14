@@ -103,10 +103,10 @@ class HomeWatcher : AccessibilityService() {
         }
 
         @Volatile var running = false
+            private set
 
         /** The connected service: it can draw over any app (see [TvNotice]). */
         @Volatile var instance: HomeWatcher? = null
-            private set
             private set
 
         @Volatile private var homePressedAt = 0L
