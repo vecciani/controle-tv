@@ -1,28 +1,30 @@
-/* Shared look for the phone and TV pages: dark with neon. */
+/* Shared look for the phone and TV pages: graphite and frosted glass. */
 :root {
-  --bg: #07070C;
-  --bg-2: #0D0D16;
-  --surface: #12121B;
-  --surface-2: #1A1A26;
-  --surface-3: #232331;
-  --line: rgba(255, 255, 255, .07);
-  --line-strong: rgba(255, 255, 255, .13);
-  --text: #F4F4F8;
-  --text-2: #C9C9D6;
-  --muted: #8C8CA1;
-  --cyan-soft: rgba(34, 211, 238, .12);
-  --violet-soft: rgba(168, 85, 247, .14);
-  --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 12px 32px -12px rgba(0, 0, 0, .65);
+  --bg: #0B0B10;
+  --bg-2: #111117;
+  --surface: rgba(255, 255, 255, .055);
+  --surface-2: rgba(255, 255, 255, .085);
+  --surface-3: rgba(255, 255, 255, .14);
+  --line: rgba(255, 255, 255, .09);
+  --line-strong: rgba(255, 255, 255, .16);
+  --text: #F5F5F7;
+  --text-2: #D1D1D6;
+  --muted: #98989F;
+  --cyan-soft: rgba(10, 132, 255, .16);
+  --violet-soft: rgba(255, 255, 255, .08);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .08) inset, 0 14px 34px -16px rgba(0, 0, 0, .7);
   --r-s: 12px; --r-m: 16px; --r-l: 22px;
-  --cyan: #22D3EE;
-  --violet: #A855F7;
-  --pink: #F472B6;
-  --ok: #34D399;
-  --warn: #FBBF24;
-  --danger: #F87171;
-  --glow-cyan: 0 0 0 1px rgba(34, 211, 238, .55), 0 0 24px rgba(34, 211, 238, .35);
-  --glow-violet: 0 0 0 1px rgba(168, 85, 247, .55), 0 0 24px rgba(168, 85, 247, .35);
-  --neon: linear-gradient(135deg, var(--cyan), var(--violet));
+  --cyan: #0A84FF;
+  --violet: #D1D1D6;
+  --pink: #FF453A;
+  --ok: #30D158;
+  --warn: #FFD60A;
+  --danger: #FF453A;
+  --glow-cyan: 0 0 0 1px rgba(255, 255, 255, .35), 0 8px 24px -10px rgba(0, 0, 0, .6);
+  --glow-violet: 0 0 0 1px rgba(255, 255, 255, .35), 0 8px 24px -10px rgba(0, 0, 0, .6);
+  --neon: linear-gradient(180deg, #FFFFFF, #C7C7CC);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --glass-blur: blur(24px) saturate(180%);
   --radius: 18px;
   color-scheme: dark;
 }
@@ -40,8 +42,9 @@ html, body {
 
 body {
   background:
-    radial-gradient(70% 34% at 10% -4%, rgba(34, 211, 238, .10), transparent 70%),
-    radial-gradient(60% 30% at 100% 0%, rgba(168, 85, 247, .10), transparent 70%),
+    radial-gradient(80% 40% at 0% 100%, rgba(10, 132, 255, .14), transparent 70%),
+    radial-gradient(70% 34% at 100% 0%, rgba(255, 159, 10, .08), transparent 70%),
+    linear-gradient(180deg, #121218, #0B0B10 60%),
     var(--bg);
   background-attachment: fixed;
 }
@@ -65,8 +68,8 @@ button {
 .dot {
   width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex-shrink: 0;
 }
-.dot.ok { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
-.dot.warn { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
-.dot.off { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+.dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(48, 209, 88, .18); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(255, 214, 10, .18); }
+.dot.off { background: var(--danger); box-shadow: 0 0 0 3px rgba(255, 69, 58, .18); }
 
 [hidden] { display: none !important; }

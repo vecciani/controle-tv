@@ -87,7 +87,7 @@ class ScreenSaverActivity : Activity() {
     private val lightSize by lazy { (screenW * 0.75f).toInt() }
 
     private enum class Transition { DISSOLVE, ZOOM, REVEAL }
-    private var glowColor = 0xFF22D3EE.toInt()
+    private var glowColor = 0xFF0A84FF.toInt()
 
     private val unit by lazy { resources.displayMetrics.widthPixels / 100f }
 
@@ -481,7 +481,7 @@ class ScreenSaverActivity : Activity() {
         musicTitle.text = title
         musicArtist.text = artist
         if (art != null) musicArt.setImageBitmap(art) else musicArt.setImageResource(R.drawable.ic_m_music)
-        setGlowColor(art?.let { runCatching { glowFrom(it) }.getOrNull() } ?: 0xFF22D3EE.toInt())
+        setGlowColor(art?.let { runCatching { glowFrom(it) }.getOrNull() } ?: 0xFF0A84FF.toInt())
         music.visibility = View.VISIBLE
     }
 

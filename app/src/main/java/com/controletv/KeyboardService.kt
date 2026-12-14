@@ -35,8 +35,8 @@ class KeyboardService : InputMethodService() {
         text = "Digitando pelo celular"
         textSize = 18f
         gravity = Gravity.CENTER
-        setTextColor(Color.parseColor("#22D3EE"))
-        setBackgroundColor(Color.parseColor("#E607070C"))
+        setTextColor(Color.parseColor("#F5F5F7"))
+        setBackgroundColor(Color.parseColor("#E60B0B10"))
         setPadding(0, 18, 0, 18)
     }
 

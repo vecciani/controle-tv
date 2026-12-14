@@ -1,23 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 320x180 launcher banner with the Lucide "tv" icon centered -->
+<!-- Banner da TV (320×180): grafite com luz difusa (azul embaixo à esquerda, âmbar em cima à
+     direita), um painel de vidro e, em branco, a TV e o celular que a controla -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="320dp"
-    android:height="180dp"
-    android:viewportWidth="320"
-    android:viewportHeight="180">
-    <path
-        android:fillColor="#0F172A"
-        android:pathData="M0,0h320v180h-320z" />
-    <group
-        android:scaleX="4"
-        android:scaleY="4"
-        android:translateX="112"
-        android:translateY="42">
-        <path
-            android:pathData="M4,7h16a2,2 0,0 1,2 2v11a2,2 0,0 1,-2 2H4a2,2 0,0 1,-2 -2V9a2,2 0,0 1,2 -2z M17,2L12,7L7,2"
-            android:strokeWidth="2"
-            android:strokeColor="#38BDF8"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-    </group>
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="180"
+                android:startColor="#FF17171D" android:endColor="#FF0A0A0E" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="30" android:centerY="190" android:gradientRadius="190"
+                android:startColor="#660A84FF" android:endColor="#000A84FF" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="300" android:centerY="-10" android:gradientRadius="160"
+                android:startColor="#40FF9F0A" android:endColor="#00FF9F0A" />
+        </aapt:attr>
+    </path>
+    <!-- painel de vidro -->
+    <path android:fillColor="#14FFFFFF" android:strokeColor="#33FFFFFF" android:strokeWidth="1"
+        android:pathData="M62,28h196a20,20 0,0 1,20 20v84a20,20 0,0 1,-20 20h-196a20,20 0,0 1,-20 -20v-84a20,20 0,0 1,20 -20z" />
+    <path android:fillColor="#40FFFFFF" android:pathData="M70,28.5h180v1h-180z" />
+    <!-- TV -->
+    <path android:fillColor="#FFF5F5F7"
+        android:pathData="M88,52h104a8,8 0,0 1,8 8v54a8,8 0,0 1,-8 8h-104a8,8 0,0 1,-8 -8v-54a8,8 0,0 1,8 -8z" />
+    <path android:pathData="M88,58h104a3,3 0,0 1,3 3v52a3,3 0,0 1,-3 3h-104a3,3 0,0 1,-3 -3v-52a3,3 0,0 1,3 -3z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="85" android:startY="58" android:endX="195" android:endY="116"
+                android:startColor="#FF1E3A5F" android:endColor="#FF0B0B10" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFF5F5F7" android:pathData="M128,124h24v4h-24z" />
+    <path android:fillColor="#FFF5F5F7" android:pathData="M118,128h44a2,2 0,0 1,2 2v0a2,2 0,0 1,-2 2h-44a2,2 0,0 1,-2 -2v0a2,2 0,0 1,2 -2z" />
+    <!-- celular: corpo branco, tela escura com o direcional do app -->
+    <path android:fillColor="#FFF5F5F7"
+        android:pathData="M222,56h30a8,8 0,0 1,8 8v68a8,8 0,0 1,-8 8h-30a8,8 0,0 1,-8 -8v-68a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#FF1C1C22"
+        android:pathData="M223,61h28a4,4 0,0 1,4 4v66a4,4 0,0 1,-4 4h-28a4,4 0,0 1,-4 -4v-66a4,4 0,0 1,4 -4z" />
+    <path android:strokeColor="#FFF5F5F7" android:strokeWidth="2.5"
+        android:pathData="M237,96m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
+    <path android:fillColor="#FFF5F5F7" android:pathData="M237,96m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+    <path android:fillColor="#99F5F5F7" android:pathData="M229,118h16a1.5,1.5 0,0 1,0 3h-16a1.5,1.5 0,0 1,0 -3z" />
+    <!-- sinal do celular para a TV -->
+    <path android:strokeColor="#E6F5F5F7" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M209,90a9,9 0,0 0,0 12" />
+    <path android:strokeColor="#80F5F5F7" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M204,85a16,16 0,0 0,0 22" />
 </vector>

@@ -1,17 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lucide "tv" -->
+<!-- Ícone: a TV em branco sobre grafite, com a luz azul da tela inicial por baixo -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp"
-    android:height="48dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#0F172A"
-        android:pathData="M0,0h24v24h-24z" />
-    <path
-        android:pathData="M4,7h16a2,2 0,0 1,2 2v11a2,2 0,0 1,-2 2H4a2,2 0,0 1,-2 -2V9a2,2 0,0 1,2 -2z M17,2L12,7L7,2"
-        android:strokeWidth="2"
-        android:strokeColor="#38BDF8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:pathData="M0,0h48v48h-48z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="48"
+                android:startColor="#FF3A3A44" android:endColor="#FF111116" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h48v48h-48z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="24" android:centerY="52" android:gradientRadius="32"
+                android:startColor="#990A84FF" android:endColor="#000A84FF" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFF5F5F7"
+        android:pathData="M11,13h26a3,3 0,0 1,3 3v15a3,3 0,0 1,-3 3h-26a3,3 0,0 1,-3 -3v-15a3,3 0,0 1,3 -3z" />
+    <path android:fillColor="#FF1C1C22" android:pathData="M12,16h24a1,1 0,0 1,1 1v13a1,1 0,0 1,-1 1h-24a1,1 0,0 1,-1 -1v-13a1,1 0,0 1,1 -1z" />
+    <path android:fillColor="#FFF5F5F7" android:pathData="M19,36h10a1,1 0,0 1,1 1v0a1,1 0,0 1,-1 1h-10a1,1 0,0 1,-1 -1v0a1,1 0,0 1,1 -1z" />
 </vector>

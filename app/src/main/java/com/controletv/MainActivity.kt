@@ -16,6 +16,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Outline
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
@@ -48,7 +49,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewOutlineProvider
 import android.view.Window
-import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -132,7 +132,7 @@ class MainActivity : Activity() {
     private var data: HomeData? = null
     private var focusedOnce = false
 
-    private lateinit var rowsScroll: ScrollView
+    private lateinit var rowsScroll: RowsScrollView
     private lateinit var rows: LinearLayout
     private lateinit var firstRun: FrameLayout
     private lateinit var firstRunQr: ImageView
@@ -224,7 +224,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         // This is the home screen: Back goes up to the tabs, then to "Filmes e séries", instead of leaving
         val focus = currentFocus
-        rowsScroll.smoothScrollTo(0, 0)
+        rowsScroll.glideTo(0)
         when {
             focus != null && inRows(focus) -> tabViews[tab]?.requestFocus()
             tab != "media" -> tabViews["media"]?.requestFocus()
@@ -251,7 +251,7 @@ class MainActivity : Activity() {
     // ---------- Layout ----------
 
     private fun buildScreen(): View {
-        val root = FrameLayout(this).apply { background = NeonBackground() }
+        val root = FrameLayout(this).apply { background = AmbientBackground() }
 
         // A column of bands that never overlap: the welcome screen (search, status, greeting,
         // music), which fills the screen on the menu and folds away while browsing; the tabs;
@@ -320,8 +320,9 @@ class MainActivity : Activity() {
             setCompoundDrawables(icon, null, null, null)
             compoundDrawablePadding = u(1f)
             background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), rounded(0x3322D3EE, u(3f).toFloat(), CYAN))
-                addState(intArrayOf(), rounded(0xCC12121D.toInt(), u(3f).toFloat(), LINE))
+                setEnterFadeDuration(140); setExitFadeDuration(220)
+                addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS_FILL, u(3f).toFloat(), FOCUS_EDGE))
+                addState(intArrayOf(), glass(u(3f).toFloat()))
             }
             setOnClickListener { SearchDialog().show() }
         }
@@ -335,7 +336,8 @@ class MainActivity : Activity() {
             isFocusable = true
             setPadding(u(0.4f), u(0.4f), u(0.4f), u(0.4f))
             background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), rounded(0x3322D3EE, u(2f).toFloat(), CYAN))
+                setEnterFadeDuration(140); setExitFadeDuration(220)
+                addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS_FILL, u(2f).toFloat(), FOCUS_EDGE))
                 addState(intArrayOf(), rounded(Color.TRANSPARENT, u(2f).toFloat(), Color.TRANSPARENT))
             }
             setOnClickListener {
@@ -383,6 +385,7 @@ class MainActivity : Activity() {
             }, null, null, null)
             setPadding(u(1.5f), u(0.8f), u(1.7f), u(0.8f))
             background = StateListDrawable().apply {
+                setEnterFadeDuration(140); setExitFadeDuration(220)
                 addState(intArrayOf(android.R.attr.state_focused), rounded(0x40FBBF24, u(3f).toFloat(), 0xFFFBBF24.toInt()))
                 addState(intArrayOf(), rounded(0x1FFBBF24, u(3f).toFloat(), 0x40FBBF24))
             }
@@ -510,7 +513,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = px(1.4f)
             setTextColor(BG)
-            background = rounded(CYAN, u(3f).toFloat(), CYAN)
+            background = rounded(Color.WHITE, u(3f).toFloat(), Color.WHITE)
             setPadding(u(2.4f), u(1f), u(2.4f), u(1f))
             visibility = View.GONE
             setOnClickListener {
@@ -530,14 +533,14 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = rounded(SURFACE, u(1.6f).toFloat(), CYAN_DIM)
+            background = glass(u(1.6f).toFloat())
             setPadding(u(4f), u(3f), u(4f), u(3f))
         }
         firstRunQr = ImageView(this)
         card.addView(firstRunQr, LinearLayout.LayoutParams(u(20f), u(20f)).apply { bottomMargin = u(1.5f) })
         card.addView(text(2.4f, TEXT, bold = true).apply { text = "Abra o Controle TV no celular" })
         card.addView(text(1.4f, MUTED).apply { text = "ou aponte a câmera para o código" })
-        firstRunUrl = text(1.3f, CYAN)
+        firstRunUrl = text(1.3f, TEXT)
         card.addView(firstRunUrl)
         firstRun.addView(card, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         root.addView(firstRun, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -550,14 +553,55 @@ class MainActivity : Activity() {
         alpha = 0f
     }
 
-    /** Vertical scroll that only moves when we say (bringRowToTop), not on every focus change. */
+    /**
+     * Vertical scroll that only moves when we say (bringRowToTop), not on every focus change,
+     * and then glides there on the home's motion curve instead of the system's short jump.
+     */
     private class RowsScrollView(context: Context) : ScrollView(context) {
+        private var glide: ValueAnimator? = null
         override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect?) = 0
+
+        fun glideTo(y: Int) {
+            val target = y.coerceIn(0, maxOf(0, (getChildAt(0)?.height ?: 0) - height))
+            if (target == scrollY && glide?.isRunning != true) return
+            glide?.cancel()
+            glide = ValueAnimator.ofInt(scrollY, target).apply {
+                duration = 420
+                interpolator = SMOOTH
+                addUpdateListener { scrollTo(0, it.animatedValue as Int) }
+                start()
+            }
+        }
+    }
+
+    /**
+     * A row of cards that slides sideways on the same curve when focus walks past the edge
+     * (the system would snap it in a quick, linear step).
+     */
+    private class GlideRow(context: Context) : HorizontalScrollView(context) {
+        private var glide: ValueAnimator? = null
+        private var target = 0
+
+        override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect?): Int {
+            val delta = super.computeScrollDeltaToGetChildRectOnScreen(rect)
+            if (delta == 0) return 0
+            // Measured from where the slide is heading, so quick presses keep adding up
+            val from = if (glide?.isRunning == true) target else scrollX
+            target = (from + delta).coerceIn(0, maxOf(0, (getChildAt(0)?.width ?: 0) - width))
+            glide?.cancel()
+            glide = ValueAnimator.ofInt(scrollX, target).apply {
+                duration = 360
+                interpolator = SMOOTH
+                addUpdateListener { scrollTo(it.animatedValue as Int, 0) }
+                start()
+            }
+            return 0
+        }
     }
 
     /** Slides the row holding [view] up to the top of the rows area, Netflix style. */
     private fun bringRowToTop(view: View) {
-        rowOf(view)?.let { rowsScroll.smoothScrollTo(0, it.top - rows.paddingTop) }
+        rowOf(view)?.let { rowsScroll.glideTo(it.top - rows.paddingTop) }
     }
 
     /** The row (direct child of [rows]) holding [view], or null when it's elsewhere. */
@@ -575,7 +619,7 @@ class MainActivity : Activity() {
 
     // ---------- Tabs ----------
 
-    /** A menu-bar item: icon (and label), cyan pill when focused. */
+    /** A menu-bar item: icon (and label), white pill when focused. */
     private fun navButton(description: String, icon: Int, label: String?, onClick: () -> Unit) = text(1.3f, MUTED, bold = true).apply {
         text = label ?: ""
         contentDescription = description
@@ -595,10 +639,11 @@ class MainActivity : Activity() {
         setOnFocusChangeListener { _, focused -> if (focused && !rebuilding) selectTab(id) }
     }
 
-    /** Focused: cyan pill with dark text. Open tab: soft light pill. Others: just the text. */
+    /** Focused: white pill with dark text. Open tab: soft light pill. Others: just the text. */
     private fun stylePill(view: TextView, open: Boolean) {
         val radius = u(3f).toFloat()
         view.background = StateListDrawable().apply {
+                setEnterFadeDuration(140); setExitFadeDuration(220)
             addState(intArrayOf(android.R.attr.state_focused), rounded(Color.WHITE, radius, Color.WHITE))
             addState(intArrayOf(), if (open) rounded(0x2EFFFFFF, radius, Color.TRANSPARENT) else rounded(Color.TRANSPARENT, radius, Color.TRANSPARENT))
         }
@@ -623,7 +668,7 @@ class MainActivity : Activity() {
         headerAnim?.cancel()
         headerAnim = ValueAnimator.ofInt(from, to).apply {
             duration = 320
-            interpolator = DecelerateInterpolator()
+            interpolator = SMOOTH
             addUpdateListener {
                 header.layoutParams.height = it.animatedValue as Int
                 header.requestLayout()
@@ -712,7 +757,7 @@ class MainActivity : Activity() {
             fillRows()
             rowsScroll.translationX = (if (to > from) 1 else -1) * u(7f).toFloat()
             rowsScroll.alpha = 0f
-            rowsScroll.animate().translationX(0f).alpha(1f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
+            rowsScroll.animate().translationX(0f).alpha(1f).setDuration(280).setInterpolator(SMOOTH).start()
         }
         heroForTab()
     }
@@ -884,7 +929,7 @@ class MainActivity : Activity() {
         return if (minutes >= 60) "${minutes / 60}h${(minutes % 60).toString().padStart(2, '0')}" else "$minutes min"
     }
 
-    /** Crossfades the backdrop to a new picture (null = back to the plain neon background). */
+    /** Crossfades the backdrop to a new picture (null = back to the plain ambient background). */
     private fun setBackdrop(url: String?, fallback: String? = null) {
         if (url == backdropUrl) return
         backdropUrl = url
@@ -1162,7 +1207,7 @@ class MainActivity : Activity() {
             setPadding(u(1.5f), u(1.2f), u(1.5f), u(1.6f))
         }
         cards.forEach { strip.addView(it) }
-        val scroll = HorizontalScrollView(this).apply {
+        val scroll = GlideRow(this).apply {
             isHorizontalScrollBarEnabled = false
             clipChildren = false
             clipToPadding = false
@@ -1291,10 +1336,10 @@ class MainActivity : Activity() {
 
     /** The focused picture lifts: grows, casts a shadow and catches the light. */
     private fun liftOnFocus(art: View, sheen: View, focused: Boolean) {
-        val scale = if (focused) 1.12f else 1f
-        art.animate().scaleX(scale).scaleY(scale).translationZ(if (focused) u(1.4f).toFloat() else 0f)
-            .setDuration(180).setInterpolator(DecelerateInterpolator()).start()
-        sheen.animate().alpha(if (focused) 1f else 0f).setDuration(180).start()
+        val scale = if (focused) 1.09f else 1f
+        art.animate().scaleX(scale).scaleY(scale).translationZ(if (focused) u(1.6f).toFloat() else 0f)
+            .setDuration(if (focused) 300 else 240).setInterpolator(SMOOTH).start()
+        sheen.animate().alpha(if (focused) 1f else 0f).setDuration(if (focused) 260 else 200).setInterpolator(SMOOTH).start()
     }
 
     /** A focusable picture card; focusing it fills the hero with the title's details. */
@@ -1333,7 +1378,7 @@ class MainActivity : Activity() {
         }
         if (progress != null) {
             val track = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()) }
-            track.addView(View(this).apply { setBackgroundColor(CYAN) }, FrameLayout.LayoutParams((width * progress.coerceIn(0f, 1f)).toInt(), MATCH_PARENT))
+            track.addView(View(this).apply { setBackgroundColor(ACCENT) }, FrameLayout.LayoutParams((width * progress.coerceIn(0f, 1f)).toInt(), MATCH_PARENT))
             art.addView(track, FrameLayout.LayoutParams(MATCH_PARENT, maxOf(3, u(0.35f)), Gravity.BOTTOM))
         }
         val ring = focusSheen()
@@ -1483,7 +1528,7 @@ class MainActivity : Activity() {
             val focused = chip.isFocused
             val r = u(3f).toFloat()
             chip.background = when {
-                chosen || primary -> rounded(if (primary) CYAN else Color.WHITE, r, if (focused) 0xFF7DE3F4.toInt() else Color.TRANSPARENT)
+                chosen || primary -> rounded(Color.WHITE, r, if (focused) FOCUS_EDGE else Color.TRANSPARENT)
                 focused -> rounded(0x40FFFFFF, r, Color.WHITE)
                 else -> rounded(0x1CFFFFFF, r, 0x14FFFFFF)
             }
@@ -1585,7 +1630,7 @@ class MainActivity : Activity() {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
             val box = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                background = rounded(SURFACE, u(1.4f).toFloat(), CYAN_DIM)
+                background = glass(u(1.4f).toFloat())
                 setPadding(u(2f), u(1.8f), u(2f), u(1.8f))
             }
             val field = EditText(this@MainActivity).apply {
@@ -1594,7 +1639,7 @@ class MainActivity : Activity() {
                 setTextColor(TEXT)
                 textSize = px(1.6f)
                 isSingleLine = true
-                background = rounded(BG, u(1f).toFloat(), CYAN)
+                background = rounded(0x66000000, u(1f).toFloat(), FOCUS_EDGE)
                 setPadding(u(1.4f), u(1f), u(1.4f), u(1f))
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -1666,7 +1711,8 @@ class MainActivity : Activity() {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(u(1.4f), u(0.8f), u(1.4f), u(0.8f))
                 background = StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_focused), rounded(0x3322D3EE, u(0.8f).toFloat(), CYAN))
+                setEnterFadeDuration(140); setExitFadeDuration(220)
+                    addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS_FILL, u(0.8f).toFloat(), FOCUS_EDGE))
                     addState(intArrayOf(), rounded(Color.TRANSPARENT, u(0.8f).toFloat(), Color.TRANSPARENT))
                 }
                 setOnClickListener { dismiss(); action() }
@@ -1736,7 +1782,7 @@ class MainActivity : Activity() {
         }
         if (progress != null) {
             val track = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()) }
-            track.addView(View(this).apply { setBackgroundColor(CYAN) }, FrameLayout.LayoutParams((w * progress.coerceIn(0f, 1f)).toInt(), MATCH_PARENT))
+            track.addView(View(this).apply { setBackgroundColor(ACCENT) }, FrameLayout.LayoutParams((w * progress.coerceIn(0f, 1f)).toInt(), MATCH_PARENT))
             art.addView(track, FrameLayout.LayoutParams(MATCH_PARENT, maxOf(3, u(0.35f)), Gravity.BOTTOM))
         }
         val ring = focusSheen()
@@ -1826,7 +1872,7 @@ class MainActivity : Activity() {
     private inner class OptionsDialog(title: String) : Dialog(this@MainActivity) {
         private val list = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(SURFACE, u(1.4f).toFloat(), CYAN_DIM)
+            background = glass(u(1.4f).toFloat())
             setPadding(u(2f), u(1.8f), u(2f), u(1.8f))
             addView(text(1.8f, TEXT, bold = true).apply { text = title; setPadding(0, 0, 0, u(1.2f)) })
         }
@@ -1846,7 +1892,8 @@ class MainActivity : Activity() {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(u(1.4f), u(0.9f), u(1.4f), u(0.9f))
                 background = StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_focused), rounded(0x3322D3EE, u(0.8f).toFloat(), CYAN))
+                setEnterFadeDuration(140); setExitFadeDuration(220)
+                    addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS_FILL, u(0.8f).toFloat(), FOCUS_EDGE))
                     addState(intArrayOf(), rounded(Color.TRANSPARENT, u(0.8f).toFloat(), Color.TRANSPARENT))
                 }
                 setOnClickListener { dismiss(); action() }
@@ -1882,6 +1929,7 @@ class MainActivity : Activity() {
             isFocusable = true
             setPadding(u(0.6f), u(0.6f), u(0.6f), u(0.6f))
             background = StateListDrawable().apply {
+                setEnterFadeDuration(140); setExitFadeDuration(220)
                 addState(intArrayOf(android.R.attr.state_focused), rounded(0x33FFFFFF, u(1f).toFloat(), Color.WHITE))
                 addState(intArrayOf(), rounded(Color.TRANSPARENT, u(1f).toFloat(), Color.TRANSPARENT))
             }
@@ -1943,6 +1991,7 @@ class MainActivity : Activity() {
             setPadding(u(1.4f), u(1.1f), u(1.4f), u(1.1f))
             isFocusable = true
             background = StateListDrawable().apply {
+                setEnterFadeDuration(140); setExitFadeDuration(220)
                 addState(intArrayOf(android.R.attr.state_focused), rounded(0x33FFFFFF, u(1.2f).toFloat(), 0x99FFFFFF.toInt()))
                 addState(intArrayOf(), rounded(0x1CFFFFFF, u(1.2f).toFloat(), 0x14FFFFFF))
             }
@@ -2164,6 +2213,7 @@ class MainActivity : Activity() {
                 isFocusableInTouchMode = true
                 setPadding(u(1.5f), u(0.75f), u(1.5f), u(0.75f))
                 background = StateListDrawable().apply {
+                setEnterFadeDuration(140); setExitFadeDuration(220)
                     addState(intArrayOf(android.R.attr.state_focused), rounded(Color.WHITE, u(3f).toFloat(), Color.WHITE))
                     addState(intArrayOf(), rounded(0x1CFFFFFF, u(3f).toFloat(), 0x14FFFFFF))
                 }
@@ -2195,6 +2245,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(u(1.2f), u(1.2f), u(1.4f), u(1.2f))
             background = StateListDrawable().apply {
+                setEnterFadeDuration(140); setExitFadeDuration(220)
                 addState(intArrayOf(android.R.attr.state_focused), rounded(0x33FFFFFF, u(1.2f).toFloat(), 0x99FFFFFF.toInt()))
                 addState(intArrayOf(), rounded(0x1CFFFFFF, u(1.2f).toFloat(), 0x14FFFFFF))
             }
@@ -2245,7 +2296,8 @@ class MainActivity : Activity() {
         setPadding(u(0.8f), u(0.8f), u(0.8f), u(0.8f))
         isFocusable = true
         background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), rounded(if (primary) CYAN else 0x4422D3EE, size / 2f, CYAN))
+                setEnterFadeDuration(140); setExitFadeDuration(220)
+            addState(intArrayOf(android.R.attr.state_focused), rounded(if (primary) Color.WHITE else FOCUS_FILL, size / 2f, FOCUS_EDGE))
             addState(intArrayOf(), rounded(if (primary) 0xCCF2F2F7.toInt() else Color.TRANSPARENT, size / 2f, if (primary) Color.TRANSPARENT else LINE))
         }
         setOnClickListener { onClick() }
@@ -2328,8 +2380,9 @@ class MainActivity : Activity() {
             compoundDrawablePadding = u(0.6f)
         }
         background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), rounded(0x3322D3EE, u(3f).toFloat(), CYAN))
-            addState(intArrayOf(), rounded(0x9912121D.toInt(), u(3f).toFloat(), LINE))
+                setEnterFadeDuration(140); setExitFadeDuration(220)
+            addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS_FILL, u(3f).toFloat(), FOCUS_EDGE))
+            addState(intArrayOf(), glass(u(3f).toFloat()))
         }
         setOnClickListener { onClick() }
     }
@@ -2445,21 +2498,36 @@ class MainActivity : Activity() {
         setStroke(maxOf(1, u(0.08f)), stroke)
     }
 
+    /** Frosted glass for panels and buttons (Android 9 has no backdrop blur, so it is layered light). */
+    private fun glass(radius: Float) = android.graphics.drawable.LayerDrawable(arrayOf(
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x2EFFFFFF, 0x14FFFFFF, 0x0FFFFFFF)).apply {
+            cornerRadius = radius
+            setStroke(maxOf(1, u(0.08f)), 0x2EFFFFFF)
+        },
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x1FFFFFFF, 0x00FFFFFF)).apply {
+            cornerRadius = radius
+        },
+    )).apply { setLayerGravity(1, Gravity.TOP); setLayerHeight(1, maxOf(2, (radius * 1.2f).toInt())) }
+
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-    /** Dark background with two soft neon glows, drawn once (no blur, no animation). */
-    private class NeonBackground : Drawable() {
+    /**
+     * Graphite with wide, quiet light behind the glass (a cool blue low on the left, a warm glow
+     * high on the right) and a soft vignette: drawn once, no blur, no animation.
+     */
+    private class AmbientBackground : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun draw(canvas: Canvas) {
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
-            canvas.drawColor(BG)
-            paint.shader = RadialGradient(0f, 0f, w * 0.55f, 0x2622D3EE, 0x0022D3EE, Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(0f, 0f, 0f, h, 0xFF15151B.toInt(), 0xFF0A0A0E.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, paint)
-            paint.shader = RadialGradient(w, 0f, w * 0.55f, 0x2EA855F7, 0x00A855F7, Shader.TileMode.CLAMP)
+            paint.shader = RadialGradient(w * 0.08f, h * 1.05f, w * 0.62f, 0x330A84FF, 0x000A84FF, Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, paint)
-            paint.shader = RadialGradient(w * 0.5f, h * 1.15f, w * 0.6f, 0x1FA855F7, 0x00A855F7, Shader.TileMode.CLAMP)
+            paint.shader = RadialGradient(w * 0.92f, -h * 0.1f, w * 0.5f, 0x1FFF9F0A, 0x00FF9F0A, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, w, h, paint)
+            paint.shader = RadialGradient(w * 0.5f, h * 0.45f, w * 0.75f, 0x00000000, 0x59000000, Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, paint)
         }
 
@@ -2470,18 +2538,24 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private val BG = Color.parseColor("#07070C")
-        private val SURFACE = Color.parseColor("#12121D")
-        private val LINE = Color.parseColor("#22222F")
-        private val TEXT = Color.parseColor("#F2F2F7")
-        private val MUTED = Color.parseColor("#8A8AA3")
-        private val CYAN = Color.parseColor("#22D3EE")
+        private val BG = Color.parseColor("#0B0B10")
+        private val SURFACE = Color.parseColor("#1C1C22")
+        private const val LINE = 0x24FFFFFF
+        private val TEXT = Color.parseColor("#F5F5F7")
+        private val MUTED = Color.parseColor("#9C9CA8")
+        /** Apple's system blue, for progress and small accents. */
+        private val ACCENT = Color.parseColor("#0A84FF")
+        /** Focus, as on Apple TV: lighter glass and a white edge. */
+        private const val FOCUS_FILL = 0x2EFFFFFF
+        private val FOCUS_EDGE = 0xCCFFFFFF.toInt()
+        /** One motion curve for the whole home: quick start, long soft landing. */
+        private val SMOOTH = android.view.animation.PathInterpolator(0.2f, 0.85f, 0.25f, 1f)
         private const val WIIMOTE = "com.vecciani.wiimote"
-        private val PAD_COLORS = listOf(0xFF3B82F6.toInt(), 0xFFEF4444.toInt(), 0xFF22C55E.toInt(), 0xFFEAB308.toInt())
-        private val CYAN_DIM = Color.parseColor("#5922D3EE")
-        private val VIOLET_DIM = Color.parseColor("#66A855F7")
-        private val OK = Color.parseColor("#34D399")
-        private val WARN = Color.parseColor("#FBBF24")
+        private val PAD_COLORS = listOf(0xFF0A84FF.toInt(), 0xFFFF453A.toInt(), 0xFF30D158.toInt(), 0xFFFFD60A.toInt())
+        private const val CYAN_DIM = 0x2EFFFFFF
+        private const val VIOLET_DIM = 0x1FFFFFFF
+        private val OK = Color.parseColor("#30D158")
+        private val WARN = Color.parseColor("#FFD60A")
 
         /** Fewer, bigger posters per row. */
         private const val MAX_PER_ROW = 12

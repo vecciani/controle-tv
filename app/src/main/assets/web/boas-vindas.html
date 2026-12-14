@@ -39,14 +39,16 @@
   .q .s { color: var(--muted); font-size: 1.1vw; }
   .empty { color: var(--muted); margin-top: 1vw; }
   .games { display: flex; gap: 1.2vw; align-items: center; }
-  .games .ico { font-size: 3vw; }
+  .games .ico { width: 4.4vw; height: 4.4vw; flex: none; display: grid; place-items: center; border-radius: 1.2vw; color: var(--text);
+    background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.04)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+  .games .ico svg { width: 2.6vw; height: 2.6vw; }
   .hint { color: var(--muted); font-size: 1.1vw; margin-top: auto; }
 </style>
 </head>
 <body>
 <div class="screen">
   <div>
-    <h1>Bem-vindo(a) à<br><span class="neon-text" id="home">nossa casa</span> 👋</h1>
+    <h1>Bem-vindo(a) à<br><span class="neon-text" id="home">nossa casa</span></h1>
     <p class="lead">Aponte a câmera do celular para os códigos.</p>
     <div class="qrs">
       <div class="qr" id="wifi-qr" hidden>
@@ -73,7 +75,7 @@
       <div class="q" id="queue"></div>
     </div>
     <div class="card games" id="games" hidden>
-      <span class="ico">🎮</span>
+      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.7 3.6a2.6 2.6 0 0 1-4.5 1.2L14.5 15h-5l-2.2 2.8a2.6 2.6 0 0 1-4.5-1.2L2.1 13A5 5 0 0 1 7 7z"/><path d="M7 10v3M5.5 11.5h3"/><circle cx="16" cy="10.5" r=".6" fill="currentColor"/><circle cx="17.5" cy="12.5" r=".6" fill="currentColor"/></svg></span>
       <div><strong>Controle no celular</strong><br><span style="color:var(--muted)">Na página, toque em "Jogar no Xbox"</span></div>
     </div>
     <p class="hint">Voltar fecha esta tela.</p>
